@@ -179,7 +179,7 @@ kecuali di Vercel (`VERCEL=1`) yang memakai satu hop. Atur nilainya hanya sesuai
 topologi proxy deployment agar alamat IP dari header yang tidak tepercaya tidak
 bisa dipalsukan.
 
-Katalog plugin menyediakan **242 endpoint fitur**. Seluruh route lama tetap tersedia;
+Katalog plugin menyediakan **244 endpoint fitur**. Seluruh route lama tetap tersedia;
 route tambahan mengutamakan fitur yang lazim dipakai bot WhatsApp: downloader,
 maker, game, reaksi anime SFW, utilitas pesan, pencarian, dan lookup data publik.
 `GET /api/endpoints` mengembalikan katalog lengkap beserta method, deskripsi,
@@ -187,7 +187,7 @@ parameter, dan kategori setiap route. Gunakan
 `GET /api/features/check?feature=audio%20convert` untuk mengecek kapabilitas
 tertentu dan menemukan route terkait; pencarian mencocokkan kata pada nama,
 kategori, path, dan deskripsi. `GET /api/openapi.json` menghasilkan spesifikasi
-OpenAPI 3.1 mencakup 242 route plugin serta route sistem/akun, dan dapat diimpor
+OpenAPI 3.1 mencakup 244 route plugin serta route sistem/akun, dan dapat diimpor
 ke Postman atau Swagger UI; tautannya juga tersedia dari katalog web.
 
 ### Akun Developer dan API Key
@@ -203,6 +203,7 @@ Free bulanan (default 10.000 request).
 | :--- | :--- |
 | `POST /api/auth/register` | Buat akun dengan `email` dan `password` |
 | `POST /api/auth/login` | Masuk dan menerima sesi cookie aman |
+| `POST /api/auth/change-password` | Ganti password dan cabut seluruh sesi lama |
 | `POST /api/auth/logout`, `GET /api/auth/me` | Akhiri sesi atau lihat profil akun |
 | `GET /api/plans` | Lihat batas kuota, jumlah key, dan status billing |
 | `GET /api/keys`, `POST /api/keys` | Daftar metadata key atau buat key baru |
@@ -227,6 +228,7 @@ secara eksplisit.
 | `/tools/slugify` | Ubah teks menjadi slug URL |
 | `/tools/word-count` | Hitung kata, karakter, baris, dan byte UTF-8 |
 | `/tools/audio-convert` | Ekstrak/konversi audio media terdukung via instance Cobalt |
+| `/tools/tts` | Buat audio MP3 dari teks memakai voice Sound of Text; teks dikirim ke provider tersebut |
 | `/tools/whatsapp-contact` | Normalisasi nomor, buat JID konvensional dan tautan chat WhatsApp |
 | `/tools/whatsapp-format` | Format pesan WhatsApp: bold, italic, quote, monospace, dan daftar |
 | `/tools/whatsapp-vcard` | Buat payload vCard aman untuk dikirim sebagai kontak bot |
@@ -238,7 +240,7 @@ secara eksplisit.
 | `/tools/email-check` | Validasi sintaks email (bukan verifikasi inbox) |
 | `/tools/calculator` | Operasi aritmetika aman tanpa `eval` |
 | `/tools/hash`, `/tools/base64`, `/tools/uuid` | Hash, Base64, dan UUID v4 |
-| `/maker/placeholder`, `/maker/gradient`, `/maker/badge` | Buat SVG lokal dengan input tervalidasi |
+| `/maker/placeholder`, `/maker/gradient`, `/maker/badge`, `/maker/text-effect` | Buat SVG lokal dengan input tervalidasi; `text-effect` menyediakan enam style |
 | `/maker/qrcode` | Buat URL gambar QR melalui goQR |
 | `/info/catfact`, `/info/dog` | Fakta kucing dan gambar anjing acak |
 | `/info/country`, `/info/holidays` | Metadata negara dan hari libur publik |
@@ -260,7 +262,7 @@ validasi parameter, timeout, dan cache yang disesuaikan dengan jenis datanya.
 | Kategori | Route baru |
 | :--- | :--- |
 | Downloader via Cobalt | `/downloader/tiktok`, `/downloader/tiktok-audio`, `/downloader/facebook`, `/downloader/twitter`, `/downloader/reddit`, `/downloader/soundcloud`, `/downloader/pinterest`, `/downloader/vimeo`, `/downloader/twitch`, `/downloader/youtube-audio`, `/downloader/youtube-video` |
-| Maker SVG | `/maker/text-card`, `/maker/quote-card`, `/maker/meme-card`, `/maker/logo-card`, `/maker/banner`, `/maker/welcome-card`, `/maker/goodbye-card`, `/maker/sticker-text-svg`, `/maker/profile-card`, `/maker/thumbnail-card`, `/maker/poll-card`, `/maker/event-card`, `/maker/birthday-card`, `/maker/announcement-card`, `/maker/status-card`, `/maker/music-card`, `/maker/code-card`, `/maker/link-card`, `/maker/scoreboard-card`, `/maker/group-rules-card` |
+| Maker SVG | `/maker/text-card`, `/maker/quote-card`, `/maker/meme-card`, `/maker/logo-card`, `/maker/banner`, `/maker/welcome-card`, `/maker/goodbye-card`, `/maker/sticker-text-svg`, `/maker/profile-card`, `/maker/thumbnail-card`, `/maker/poll-card`, `/maker/event-card`, `/maker/birthday-card`, `/maker/announcement-card`, `/maker/status-card`, `/maker/music-card`, `/maker/code-card`, `/maker/link-card`, `/maker/scoreboard-card`, `/maker/group-rules-card`, `/maker/text-effect` |
 | Anime SFW | `/anime/neko`, `/anime/shinobu`, `/anime/megumin`, `/anime/cuddle`, `/anime/cry`, `/anime/hug`, `/anime/awoo`, `/anime/kiss`, `/anime/lick`, `/anime/pat`, `/anime/smug`, `/anime/blush`, `/anime/smile`, `/anime/wave`, `/anime/highfive`, `/anime/handhold`, `/anime/nom`, `/anime/glomp`, `/anime/happy`, `/anime/wink`, `/anime/poke`, `/anime/dance` |
 | Games | `/games/coinflip`, `/games/dice`, `/games/rock-paper-scissors`, `/games/magic-8ball`, `/games/pick`, `/games/math-quiz`, `/games/number-quiz`, `/games/word-scramble`, `/games/word-guess`, `/games/riddle`, `/games/trivia`, `/games/capital-quiz`, `/games/true-false`, `/games/would-you-rather`, `/games/truth`, `/games/dare`, `/games/compliment`, `/games/fortune`, `/games/love-meter`, `/games/emoji-quiz`, `/games/color-guess`, `/games/team-split`, `/games/random-letter`, `/games/playing-card`, `/games/odd-one-out`, and 7 stateful Werewolf routes |
 | Tools | `/tools/rot13`, `/tools/hex-encode`, `/tools/hex-decode`, `/tools/binary-encode`, `/tools/binary-decode`, `/tools/morse-encode`, `/tools/morse-decode`, `/tools/reverse`, `/tools/unique-lines`, `/tools/sort-lines`, `/tools/extract-links`, `/tools/extract-emails`, `/tools/extract-hashtags`, `/tools/extract-mentions`, `/tools/emoji-count`, `/tools/temperature`, `/tools/length-convert`, `/tools/weight-convert`, `/tools/volume-convert`, `/tools/time-convert`, `/tools/ip-check`, `/tools/markdown-escape`, `/tools/html-unescape`, `/tools/url-parse`, `/tools/random-string`, `/tools/shuffle-list`, `/tools/text-statistics`, `/tools/sanitize-filename`, `/tools/emoji-codepoint`, `/tools/codepoint-emoji`, `/tools/palindrome`, `/tools/vowel-count`, `/tools/initials`, `/tools/number-format`, `/tools/date-difference`, `/tools/word-frequency`, `/tools/character-frequency`, `/tools/line-number`, `/tools/bytes-format`, `/tools/percentage`, `/tools/base64url-encode`, `/tools/base64url-decode`, `/tools/markdown-strip`, `/tools/audio-convert`, `/tools/whatsapp-contact`, `/tools/whatsapp-format`, `/tools/whatsapp-vcard` |
@@ -355,6 +357,7 @@ repository yang tidak menyatakan lisensi.
 | [Jikan API](https://docs.api.jikan.moe/), [DummyJSON](https://dummyjson.com/docs), [Datamuse](https://www.datamuse.com/api/), [npm Registry Search](https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md), [Stack Exchange API](https://api.stackexchange.com/docs), dan [Apple iTunes Search](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/) | Pencarian anime/manga, data contoh, kata, package, pertanyaan, musik, podcast, dan aplikasi |
 | [Wikimedia Commons API](https://commons.wikimedia.org/wiki/Commons:API), [Hipo Universities](https://github.com/Hipo/university-domains-list), dan [REST Countries](https://restcountries.com/) | Pencarian gambar berlisensi, universitas, dan data negara |
 | [Aladhan](https://aladhan.com/prayer-times-api), [Quran.com API](https://api-docs.quran.com/), [BMKG](https://data.bmkg.go.id/), [TheMealDB](https://www.themealdb.com/api.php), [DictionaryAPI](https://dictionaryapi.dev/), dan [Open-Meteo](https://open-meteo.com/en/docs) | Waktu salat, metadata Al-Qur'an, gempa, resep, definisi, cuaca, dan kualitas udara |
+| [Sound of Text API](https://soundoftext.com/docs) | Konversi teks menjadi URL audio MP3 untuk `/tools/tts`; teks dikirim ke layanan pihak ketiga |
 | [MyMemory](https://mymemory.translated.net/doc/spec.php), [ipapi.co](https://ipapi.co/api/), [TimeAPI](https://timeapi.io/swagger/index.html), [Numbers API](http://numbersapi.com/), [RandomFox](https://randomfox.ca/), dan [random-d.uk](https://random-d.uk/api) | Terjemahan, lookup IP, waktu, fakta angka, dan media hewan |
 | [Cobalt API docs](https://github.com/imputnet/cobalt/blob/current/docs/api.md) | Downloader lintas platform via instance milik pengguna; hosted instance dipakai hanya dengan izin |
 | [`AlenVelocity/wa-sticker-formatter` (MIT)](https://github.com/AlenVelocity/wa-sticker-formatter) | Referensi persyaratan format sticker; tidak ditambahkan sebagai dependency |

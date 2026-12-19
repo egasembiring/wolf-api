@@ -239,6 +239,28 @@ document.getElementById("logout-button").addEventListener("click", async () => {
   }
 });
 
+document.getElementById("password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearNotice();
+  const form = event.currentTarget;
+  const submit = form.querySelector("button[type=submit]");
+  const payload = Object.fromEntries(new FormData(form));
+  submit.disabled = true;
+
+  try {
+    await request("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    form.reset();
+    showNotice("Password diperbarui. Sesi lain telah dikeluarkan.", "success");
+  } catch (error) {
+    showNotice(error.message);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
 const initialize = async () => {
   setAuthMode("login");
   try {

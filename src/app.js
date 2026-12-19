@@ -170,6 +170,33 @@ const systemPaths = {
       responses: { "200": { description: "Authenticated; an HttpOnly session cookie is set." } }
     }
   },
+  "/api/auth/change-password": {
+    post: {
+      tags: ["accounts"],
+      security: sessionSecurity,
+      summary: "Change the current account password and revoke existing sessions",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["currentPassword", "newPassword"],
+              properties: {
+                currentPassword: { type: "string", minLength: 1, maxLength: 128 },
+                newPassword: { type: "string", minLength: 12, maxLength: 128 }
+              }
+            }
+          }
+        }
+      },
+      responses: {
+        "200": { description: "Password changed; other sessions are revoked and the current session is renewed." },
+        "401": { description: "Current password is incorrect or the session is missing." },
+        "400": { description: "New password does not meet requirements." }
+      }
+    }
+  },
   "/api/auth/logout": {
     post: {
       tags: ["accounts"],
@@ -417,6 +444,28 @@ app.post("/api/auth/login", authRateLimit, asyncHandler(async (req, res) => {
 
   setSessionCookie(res, result.token);
   return sendSuccess(res, { user: result.user, expiresAt: result.expiresAt });
+}));
+
+app.post("/api/auth/change-password", authRateLimit, asyncHandler(async (req, res) => {
+  const user = await requireSessionUser(req, res);
+  if (!user) return;
+  const result = await authService.changePassword(user.id, {
+    currentPassword: req.body?.currentPassword,
+    newPassword: req.body?.newPassword
+  });
+  if (result.error === "current_password_invalid") {
+    return sendError(res, "Current password is incorrect", 401);
+  }
+  if (result.error === "password_invalid") {
+    return sendError(res, "New password must be 12 to 128 characters", 400);
+  }
+  if (result.error === "password_unchanged") {
+    return sendError(res, "New password must differ from the current password", 400);
+  }
+  if (result.error) return sendError(res, "Could not change password", 500);
+
+  setSessionCookie(res, result.token);
+  return sendSuccess(res, { changed: true, expiresAt: result.expiresAt });
 }));
 
 app.post("/api/auth/logout", asyncHandler(async (req, res) => {

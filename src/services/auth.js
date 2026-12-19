@@ -111,6 +111,34 @@ export const createAuthService = (options = {}) => {
       const session = await createSession(user);
       return { user: publicUser(user), ...session };
     },
+    async changePassword(userId, { currentPassword, newPassword }) {
+      if (
+        typeof currentPassword !== "string" ||
+        currentPassword.length === 0 ||
+        currentPassword.length > 128
+      ) {
+        return { error: "current_password_invalid" };
+      }
+      if (typeof newPassword !== "string" || newPassword.length < 12 || newPassword.length > 128) {
+        return { error: "password_invalid" };
+      }
+
+      const user = await store.getUser(userId);
+      if (!user) return { error: "user_not_found" };
+      if (!(await verifyPassword(currentPassword, user.password))) {
+        return { error: "current_password_invalid" };
+      }
+      if (await verifyPassword(newPassword, user.password)) {
+        return { error: "password_unchanged" };
+      }
+
+      const password = await hashPassword(newPassword);
+      if (!(await store.updateUserPassword(userId, password))) {
+        return { error: "user_not_found" };
+      }
+      await store.deleteUserSessions(userId);
+      return createSession({ ...user, password });
+    },
     async getSessionUser(token) {
       if (typeof token !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(token)) return null;
       const userId = await store.getSession(hashIdentifier(token), now());

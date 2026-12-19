@@ -330,5 +330,44 @@ export default [
       height: 1080,
       content: `<rect width="1080" height="1080" fill="url(#background)"/><rect x="70" y="80" width="940" height="920" rx="42" fill="#0b1220" fill-opacity=".72"/>${textElement(group, 540, 200, { size: 52 })}<text x="540" y="285" text-anchor="middle" font-family="Arial,sans-serif" font-size="28" fill="${requiredColor(input)}">GROUP GUIDELINES</text>${rows}`
     });
+  }),
+  make("text-effect", "Generate a local SVG text effect with one of six styles.", {
+    text: { type: "string", required: true },
+    style: {
+      type: "string",
+      default: "neon",
+      enum: ["neon", "glitch", "chrome", "retro", "fire", "ice"]
+    },
+    ...accentParam
+  }, (input) => {
+    const text = checkedText(input.text, "text", 100);
+    const styles = {
+      neon: { background: "#0b1020", accent: "#22d3ee", fill: "#f8fafc", stroke: "#0891b2", filter: "glow" },
+      glitch: { background: "#111827", accent: "#f43f5e", fill: "#f8fafc", stroke: "#22d3ee", filter: "none" },
+      chrome: { background: "#0f172a", accent: "#cbd5e1", fill: "#f8fafc", stroke: "#64748b", filter: "glow" },
+      retro: { background: "#431407", accent: "#fb923c", fill: "#ffedd5", stroke: "#9a3412", filter: "shadow" },
+      fire: { background: "#1c1917", accent: "#f97316", fill: "#fef3c7", stroke: "#dc2626", filter: "glow" },
+      ice: { background: "#082f49", accent: "#38bdf8", fill: "#f0f9ff", stroke: "#7dd3fc", filter: "glow" }
+    };
+    const selected = styles[input.style ?? "neon"];
+    const accent = color(input.accent, selected.accent);
+    const lines = wrap(text, 20, 3);
+    const size = lines.length > 1 ? 72 : 92;
+    const startY = 540 - (lines.length - 1) * size * 0.62;
+    const layers = lines.map((line, index) => {
+      const y = startY + index * size * 1.24;
+      const rendered = escapeXml(line);
+      if (input.style === "glitch") {
+        return `<text x="540" y="${y + 4}" text-anchor="middle" dominant-baseline="middle" font-family="Arial,sans-serif" font-size="${size}" font-weight="800" fill="${accent}" opacity=".85">${rendered}</text><text x="540" y="${y - 4}" text-anchor="middle" dominant-baseline="middle" font-family="Arial,sans-serif" font-size="${size}" font-weight="800" fill="#22d3ee" opacity=".8">${rendered}</text><text x="540" y="${y}" text-anchor="middle" dominant-baseline="middle" font-family="Arial,sans-serif" font-size="${size}" font-weight="800" fill="${selected.fill}" stroke="#111827" stroke-width="2" paint-order="stroke">${rendered}</text>`;
+      }
+      return `<text x="540" y="${y}" text-anchor="middle" dominant-baseline="middle" font-family="Arial,sans-serif" font-size="${size}" font-weight="800" fill="${selected.fill}" stroke="${accent}" stroke-width="3" paint-order="stroke" filter="url(#${selected.filter})">${rendered}</text>`;
+    }).join("");
+    const effects = `<filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="8" dy="10" stdDeviation="3" flood-color="#1c1917"/></filter>`;
+    const background = `<rect width="1080" height="1080" fill="url(#background)"/><rect x="56" y="56" width="968" height="968" rx="48" fill="#020617" fill-opacity=".3"/>`;
+    return svg({
+      background: selected.background,
+      accent,
+      content: `<defs>${effects}</defs>${background}${layers}`
+    });
   })
 ];

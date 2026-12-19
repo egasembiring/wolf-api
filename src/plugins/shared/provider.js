@@ -5,13 +5,15 @@ export const createHttpError = (message, statusCode = 400) =>
 
 export const fetchJson = async (
   url,
-  { signal, timeoutMs = 10_000, headers = {}, source = "Provider" } = {}
+  { signal, timeoutMs = 10_000, headers = {}, method = "GET", body, source = "Provider" } = {}
 ) => {
   let response;
   try {
     response = await safeFetch(
       url,
       {
+        method,
+        ...(body === undefined ? {} : { body }),
         signal,
         redirect: "error",
         headers: { Accept: "application/json", ...headers }

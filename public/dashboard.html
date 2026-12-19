@@ -139,6 +139,23 @@
 });</code></pre>
         <p class="fine-print">Endpoint tetap publik secara default. Deployment dapat mengaktifkan <code>REQUIRE_API_KEY=true</code> untuk mewajibkan key pada route fitur.</p>
       </section>
+
+      <section class="panel keys-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">KEAMANAN AKUN</p>
+            <h2>Ganti password</h2>
+          </div>
+        </div>
+        <form id="password-form" class="key-form">
+          <label for="current-password">Password saat ini</label>
+          <input id="current-password" name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required />
+          <label for="new-password">Password baru</label>
+          <input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required />
+          <p class="field-hint">Minimal 12 karakter. Perubahan akan mengeluarkan sesi lain.</p>
+          <button class="button button-primary" type="submit">Simpan password baru</button>
+        </form>
+      </section>
     </section>
 
     <footer>

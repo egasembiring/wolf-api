@@ -6,6 +6,7 @@ export const createMemoryAuthStore = () => {
   const users = new Map();
   const emailIndex = new Map();
   const sessions = new Map();
+  const userSessions = new Map();
   const keys = new Map();
   const userKeys = new Map();
   const usage = new Map();
@@ -27,18 +28,40 @@ export const createMemoryAuthStore = () => {
     },
     async createSession(sessionHash, userId, expiresAt) {
       sessions.set(sessionHash, { userId, expiresAt });
+      const hashes = userSessions.get(userId) ?? new Set();
+      hashes.add(sessionHash);
+      userSessions.set(userId, hashes);
     },
     async getSession(sessionHash, now) {
       const session = sessions.get(sessionHash);
       if (!session) return null;
       if (session.expiresAt <= now) {
-        sessions.delete(sessionHash);
+        await this.deleteSession(sessionHash);
         return null;
       }
       return session.userId;
     },
     async deleteSession(sessionHash) {
+      const userId = sessions.get(sessionHash)?.userId;
       sessions.delete(sessionHash);
+      if (userId) {
+        const hashes = userSessions.get(userId);
+        hashes?.delete(sessionHash);
+        if (hashes?.size === 0) userSessions.delete(userId);
+      }
+    },
+    async deleteUserSessions(userId) {
+      const hashes = userSessions.get(userId);
+      if (!hashes) return 0;
+      for (const hash of hashes) sessions.delete(hash);
+      userSessions.delete(userId);
+      return hashes.size;
+    },
+    async updateUserPassword(userId, password) {
+      const user = users.get(userId);
+      if (!user) return false;
+      users.set(userId, { ...user, password: clone(password) });
+      return true;
     },
     async createApiKey(keyHash, key, maxKeys) {
       if (keys.has(keyHash)) return false;
@@ -116,6 +139,7 @@ const createUpstashAuthStore = ({ url, token, prefix, fetcher, timeoutMs }) => {
 
   const userKey = (id) => `${prefix}:user:${id}`;
   const keySet = (id) => `${prefix}:user-keys:${id}`;
+  const sessionSet = (id) => `${prefix}:user-sessions:${id}`;
   const parseJson = (value) => {
     if (typeof value !== "string") return null;
     try {
@@ -148,13 +172,49 @@ const createUpstashAuthStore = ({ url, token, prefix, fetcher, timeoutMs }) => {
     },
     async createSession(sessionHash, userId, expiresAt, currentTime = Date.now()) {
       const ttl = Math.max(1, Math.ceil((expiresAt - currentTime) / 1000));
-      await run(["SET", `${prefix}:session:${sessionHash}`, userId, "EX", String(ttl)]);
+      await run([
+        "EVAL",
+        "redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2]); redis.call('SADD', KEYS[2], ARGV[3]); redis.call('EXPIRE', KEYS[2], ARGV[2]); return 1",
+        "2",
+        `${prefix}:session:${sessionHash}`,
+        sessionSet(userId),
+        userId,
+        String(ttl),
+        sessionHash
+      ]);
     },
     async getSession(sessionHash) {
       return run(["GET", `${prefix}:session:${sessionHash}`]);
     },
     async deleteSession(sessionHash) {
-      await run(["DEL", `${prefix}:session:${sessionHash}`]);
+      await run([
+        "EVAL",
+        "local userId = redis.call('GET', KEYS[1]); if not userId then return 0 end; redis.call('DEL', KEYS[1]); redis.call('SREM', ARGV[1] .. userId, ARGV[2]); return 1",
+        "1",
+        `${prefix}:session:${sessionHash}`,
+        `${prefix}:user-sessions:`,
+        sessionHash
+      ]);
+    },
+    async deleteUserSessions(userId) {
+      const count = await run([
+        "EVAL",
+        "local sessions = redis.call('SMEMBERS', KEYS[1]); for _, token in ipairs(sessions) do redis.call('DEL', ARGV[1] .. token) end; redis.call('DEL', KEYS[1]); return #sessions",
+        "1",
+        sessionSet(userId),
+        `${prefix}:session:`
+      ]);
+      return Number(count);
+    },
+    async updateUserPassword(userId, password) {
+      const updated = await run([
+        "EVAL",
+        "local raw = redis.call('GET', KEYS[1]); if not raw then return 0 end; local user = cjson.decode(raw); user.password = cjson.decode(ARGV[1]); redis.call('SET', KEYS[1], cjson.encode(user)); return 1",
+        "1",
+        userKey(userId),
+        JSON.stringify(password)
+      ]);
+      return Number(updated) === 1;
     },
     async createApiKey(keyHash, key, maxKeys) {
       const result = await run([
@@ -240,6 +300,8 @@ for (const method of [
   "createSession",
   "getSession",
   "deleteSession",
+  "deleteUserSessions",
+  "updateUserPassword",
   "createApiKey",
   "getApiKey",
   "listApiKeys",

@@ -27,19 +27,21 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 242);
+  assert.equal(plugins.size, 244);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
   assert.ok(await resolvePluginRoute("maker", "brat"));
   assert.ok(await resolvePluginRoute("maker", "sticker-text-svg"));
   assert.ok(await resolvePluginRoute("maker", "meme-card"));
+  assert.ok(await resolvePluginRoute("maker", "text-effect"));
   assert.ok(await resolvePluginRoute("tools", "shorturl"));
   assert.ok(await resolvePluginRoute("anime", "waifu"));
   assert.ok(await resolvePluginRoute("anime", "hug"));
   assert.ok(await resolvePluginRoute("games", "coinflip"));
   assert.ok(await resolvePluginRoute("games", "werewolf-create"));
   assert.ok(await resolvePluginRoute("tools", "audio-convert"));
+  assert.ok(await resolvePluginRoute("tools", "tts"));
   assert.ok(await resolvePluginRoute("tools", "whatsapp-contact"));
   assert.ok(await resolvePluginRoute("tools", "whatsapp-format"));
   assert.ok(await resolvePluginRoute("tools", "whatsapp-vcard"));
@@ -54,11 +56,11 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 242);
+  assert.equal(registryBody.result.total, 244);
   assert.equal(registryBody.result.endpoints.games.length, 32);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
-  assert.equal(registryBody.result.endpoints.maker.length, 25);
+  assert.equal(registryBody.result.endpoints.maker.length, 26);
   assert.ok(registryBody.result.endpoints.info.some(({ endpoint }) => endpoint === "/info/translate"));
 
   const featureResponse = await fetch(`${baseUrl}/api/features/check?feature=audio%20convert`);
@@ -80,8 +82,9 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);
   assert.equal(openApi.openapi, "3.1.0");
-  assert.equal(Object.keys(openApi.paths).length, 253);
+  assert.equal(Object.keys(openApi.paths).length, 256);
   assert.ok(openApi.paths["/api/auth/register"].post);
+  assert.deepEqual(openApi.paths["/api/auth/change-password"].post.security, [{ SessionCookie: [] }]);
   assert.deepEqual(openApi.paths["/api/keys"].post.security, [{ SessionCookie: [] }]);
   assert.deepEqual(openApi.paths["/tools/base64"].get.security, [{ ApiKeyHeader: [] }, {}]);
   assert.equal(openApi.components.securitySchemes.ApiKeyHeader.name, "x-api-key");
@@ -96,6 +99,9 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
     openApi.paths["/tools/audio-convert"].post.requestBody.content["application/json"].schema.properties.format.enum,
     ["mp3", "ogg", "wav", "opus"]
   );
+  assert.ok(openApi.paths["/tools/tts"].get.parameters.some((parameter) =>
+    parameter.name === "voice" && parameter.schema.default === "en-US"
+  ));
   assert.ok(openApi.paths["/tools/whatsapp-contact"].get.parameters.some((parameter) =>
     parameter.name === "phone" && parameter.required
   ));
@@ -130,7 +136,7 @@ test("user accounts create private API keys, meter usage, and revoke keys", asyn
 
   const registration = await postJson("/api/auth/register", { email, password });
   assert.equal(registration.status, 201);
-  const cookie = registration.headers.get("set-cookie").split(";")[0];
+  let cookie = registration.headers.get("set-cookie").split(";")[0];
   const registrationBody = await registration.json();
   assert.equal(registrationBody.result.user.email, email);
   assert.equal("password" in registrationBody.result.user, false);
@@ -146,6 +152,23 @@ test("user accounts create private API keys, meter usage, and revoke keys", asyn
   const login = await postJson("/api/auth/login", { email: email.toUpperCase(), password });
   assert.equal(login.status, 200);
   assert.ok(login.headers.get("set-cookie"));
+  const secondSessionCookie = login.headers.get("set-cookie").split(";")[0];
+
+  const wrongCurrentPassword = await postJson("/api/auth/change-password", {
+    currentPassword: "wrong-password-123",
+    newPassword: "Another-strong-password-456"
+  }, { cookie });
+  assert.equal(wrongCurrentPassword.status, 401);
+  const changePassword = await postJson("/api/auth/change-password", {
+    currentPassword: password,
+    newPassword: "Another-strong-password-456"
+  }, { cookie });
+  assert.equal(changePassword.status, 200);
+  cookie = changePassword.headers.get("set-cookie").split(";")[0];
+  assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie: secondSessionCookie } })).status, 401);
+  const oldPasswordLogin = await postJson("/api/auth/login", { email, password });
+  assert.equal(oldPasswordLogin.status, 401);
+  assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie } })).status, 200);
 
   const createdKeyResponse = await postJson("/api/keys", { label: "Test bot" }, { cookie });
   assert.equal(createdKeyResponse.status, 201);
@@ -432,6 +455,17 @@ test("local maker endpoints return safe image responses", async () => {
   const codeSvg = await codeResponse.text();
   assert.equal(codeResponse.status, 200);
   assert.match(codeSvg, /console\.log\(x\)/);
+
+  const effectResponse = await fetch(
+    `${baseUrl}/maker/text-effect?text=${encodeURIComponent("<script>")}&style=glitch`
+  );
+  const effectSvg = await effectResponse.text();
+  assert.equal(effectResponse.status, 200);
+  assert.match(effectResponse.headers.get("content-type"), /image\/svg\+xml/);
+  assert.match(effectSvg, /&lt;script&gt;/);
+  assert.doesNotMatch(effectSvg, /<script>/);
+  const invalidEffectStyle = await fetch(`${baseUrl}/maker/text-effect?text=hello&style=unknown`);
+  assert.equal(invalidEffectStyle.status, 400);
 });
 
 test("platform download routes validate links and call only a configured Cobalt instance", async () => {
@@ -825,6 +859,67 @@ test("public provider integrations validate and normalize provider data", async 
       `${baseUrl}/info/translate?text=${"a".repeat(501)}&from=en&to=id`
     );
     assert.equal(oversizedTranslation.status, 400);
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+});
+
+test("text-to-speech creates and polls an MP3 through Sound of Text", async () => {
+  const nativeFetch = globalThis.fetch;
+  const calls = [];
+  let unsafeAudioUrl = false;
+  let statusCalls = 0;
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(String(input));
+    if (url.hostname !== "api.soundoftext.com") return nativeFetch(input, options);
+    calls.push({ url, options });
+    if (options.method === "POST") {
+      return new Response(JSON.stringify({ success: true, id: "sound-123" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    statusCalls += 1;
+    if (statusCalls === 1) {
+      return new Response(JSON.stringify({ status: "Pending" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({
+      status: "Done",
+      location: unsafeAudioUrl
+        ? "https://example.com/sound-123.mp3"
+        : "https://soundoftext.nyc3.digitaloceanspaces.com/sound-123.mp3"
+    }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  };
+
+  try {
+    const response = await nativeFetch(`${baseUrl}/tools/tts?text=${encodeURIComponent("Halo dunia")}&voice=id-ID`);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.result.format, "mp3");
+    assert.equal(body.result.voice, "id-ID");
+    assert.match(body.result.audio_url, /\.mp3$/);
+    assert.equal(calls.length, 3);
+    assert.deepEqual(JSON.parse(calls[0].options.body), {
+      engine: "Google",
+      data: { text: "Halo dunia", voice: "id-ID" }
+    });
+
+    const oversized = await nativeFetch(
+      `${baseUrl}/tools/tts?text=${"a".repeat(501)}`
+    );
+    assert.equal(oversized.status, 400);
+    const invalidVoice = await nativeFetch(`${baseUrl}/tools/tts?text=hello&voice=not-a-voice`);
+    assert.equal(invalidVoice.status, 400);
+
+    unsafeAudioUrl = true;
+    const unsafeLocation = await nativeFetch(`${baseUrl}/tools/tts?text=hello`);
+    assert.equal(unsafeLocation.status, 502);
   } finally {
     globalThis.fetch = nativeFetch;
   }
