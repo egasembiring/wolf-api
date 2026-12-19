@@ -44,6 +44,8 @@ const normalizeWhatsAppPhone = (value, countryCode) => {
   }
   return digits;
 };
+const escapeVCardText = (value) =>
+  value.trim().replace(/[\r\n]+/g, " ").replace(/[\\,;]/g, "\\$&");
 
 const morseEncodeMap = {
   a: ".-", b: "-...", c: "-.-.", d: "-..", e: ".", f: "..-.",
@@ -68,6 +70,27 @@ const audioSourceDomains = [
 ];
 
 export default [
+  endpoint("whatsapp-format", "Format a message with WhatsApp text styles or list/quote layout.", {
+    text: { type: "string", required: true },
+    style: {
+      type: "string",
+      required: true,
+      enum: ["bold", "italic", "strikethrough", "monospace", "quote", "bullets", "numbered"]
+    }
+  }, async (_req, _res, { input }) => {
+    const source = text(input.text, 5000);
+    const lines = source.split(/\r?\n/);
+    const formatted = {
+      bold: `*${source}*`,
+      italic: `_${source}_`,
+      strikethrough: `~${source}~`,
+      monospace: source.includes("\n") ? `\`\`\`\n${source}\n\`\`\`` : `\`${source}\``,
+      quote: lines.map((line) => `> ${line}`).join("\n"),
+      bullets: lines.map((line) => `• ${line}`).join("\n"),
+      numbered: lines.map((line, index) => `${index + 1}. ${line}`).join("\n")
+    }[input.style];
+    return { style: input.style, formatted };
+  }),
   endpoint("whatsapp-contact", "Normalize a phone number and build a WhatsApp click-to-chat URL plus a conventional phone JID.", {
     phone: { type: "string", required: true },
     country_code: { type: "string", default: "62" },
@@ -83,6 +106,24 @@ export default [
       whatsapp_url: url.toString(),
       note: "Verify the number with your WhatsApp client before sending; phone-number JIDs are not guaranteed for every account."
     };
+  }),
+  endpoint("whatsapp-vcard", "Build a sanitized vCard contact payload for WhatsApp bot libraries.", {
+    name: { type: "string", required: true },
+    phone: { type: "string", required: true },
+    country_code: { type: "string", default: "62" }
+  }, async (_req, _res, { input }) => {
+    const name = text(input.name, 128);
+    if (!name.trim()) throw createHttpError("Contact name cannot be empty");
+    const safeName = escapeVCardText(name);
+    const digits = normalizeWhatsAppPhone(input.phone, input.country_code ?? "62");
+    const vcard = [
+      "BEGIN:VCARD",
+      "VERSION:3.0",
+      `FN:${safeName}`,
+      `TEL;TYPE=CELL:+${digits}`,
+      "END:VCARD"
+    ].join("\r\n");
+    return { display_name: name.trim(), phone_e164: `+${digits}`, vcard };
   }),
   endpoint("audio-convert", "Extract audio from a supported media URL as MP3, OGG, WAV, or Opus using your configured Cobalt instance.", {
     url: { type: "string", required: true },

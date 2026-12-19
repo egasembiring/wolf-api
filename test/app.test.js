@@ -26,7 +26,7 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 240);
+  assert.equal(plugins.size, 242);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
@@ -40,6 +40,8 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(await resolvePluginRoute("games", "werewolf-create"));
   assert.ok(await resolvePluginRoute("tools", "audio-convert"));
   assert.ok(await resolvePluginRoute("tools", "whatsapp-contact"));
+  assert.ok(await resolvePluginRoute("tools", "whatsapp-format"));
+  assert.ok(await resolvePluginRoute("tools", "whatsapp-vcard"));
   assert.ok(await resolvePluginRoute("tools", "morse-encode"));
   assert.ok(await resolvePluginRoute("info", "prayer-times"));
   assert.ok(await resolvePluginRoute("info", "translate"));
@@ -51,7 +53,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 240);
+  assert.equal(registryBody.result.total, 242);
   assert.equal(registryBody.result.endpoints.games.length, 32);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
@@ -62,7 +64,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);
   assert.equal(openApi.openapi, "3.1.0");
-  assert.equal(Object.keys(openApi.paths).length, 240);
+  assert.equal(Object.keys(openApi.paths).length, 242);
   assert.deepEqual(
     openApi.paths["/games/werewolf-create"].post.requestBody.content["application/json"].schema.required,
     ["players"]
@@ -77,6 +79,10 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(openApi.paths["/tools/whatsapp-contact"].get.parameters.some((parameter) =>
     parameter.name === "phone" && parameter.required
   ));
+  assert.deepEqual(
+    openApi.paths["/tools/whatsapp-format"].get.parameters.find((parameter) => parameter.name === "style").schema.enum,
+    ["bold", "italic", "strikethrough", "monospace", "quote", "bullets", "numbered"]
+  );
 
   const response = await fetch(`${baseUrl}/info/ping`);
   const body = await response.json();
@@ -180,6 +186,18 @@ test("Werewolf game enforces private roles, authorized actions, and phase resolu
 
 test("catalog endpoints provide practical WhatsApp bot utilities and games", async () => {
   const cases = [
+    ["/tools/whatsapp-format?style=bold&text=Hello%20group", (body) =>
+      assert.equal(body.result.formatted, "*Hello group*")],
+    [`/tools/whatsapp-vcard?name=${encodeURIComponent("Alice\r\nEND:VCARD")}&phone=08123456789`, (body) => {
+      assert.equal(body.result.phone_e164, "+628123456789");
+      assert.deepEqual(body.result.vcard.split("\r\n"), [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        "FN:Alice END:VCARD",
+        "TEL;TYPE=CELL:+628123456789",
+        "END:VCARD"
+      ]);
+    }],
     ["/tools/whatsapp-contact?phone=08123456789&text=Hello%20world", (body) => {
       assert.equal(body.result.phone_e164, "+628123456789");
       assert.equal(body.result.legacy_jid, "628123456789@s.whatsapp.net");

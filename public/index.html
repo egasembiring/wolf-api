@@ -23,31 +23,33 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            serif: ['"DM Serif Display"', 'serif'],
-            sans: ['"Satoshi"', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'monospace'],
-          },
-          colors: {
-            cream: {
-              50: '#FDFCF9',
-              100: '#F7F4EC',
-              200: '#EFE9DE',
-              300: '#E5DDD0',
-              border: '#E2D9C8',
-              card: '#FFFFFF',
-              title: '#1F1B17',
-              body: '#5C5349',
-              muted: '#8C8173',
+    if (window.tailwind) {
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              serif: ['"DM Serif Display"', 'serif'],
+              sans: ['"Satoshi"', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
             },
-            accent: {
-              clay: '#C05C2B',
-              clayHover: '#A3491D',
-              clayLight: '#E88B5F',
-              stone: '#151210',
+            colors: {
+              cream: {
+                50: '#FDFCF9',
+                100: '#F7F4EC',
+                200: '#EFE9DE',
+                300: '#E5DDD0',
+                border: '#E2D9C8',
+                card: '#FFFFFF',
+                title: '#1F1B17',
+                body: '#5C5349',
+                muted: '#8C8173',
+              },
+              accent: {
+                clay: '#C05C2B',
+                clayHover: '#A3491D',
+                clayLight: '#E88B5F',
+                stone: '#151210',
+              }
             }
           }
         }
@@ -65,6 +67,10 @@
       background-color: #F7F4EC;
       color: #1F1B17;
       overflow-x: hidden;
+    }
+
+    .hidden {
+      display: none !important;
     }
 
     ::-webkit-scrollbar {
@@ -334,6 +340,14 @@
 
   <main class="flex-1 max-w-5xl mx-auto w-full px-5 sm:px-8 pt-32 pb-24">
 
+    <nav aria-label="Navigasi publik" class="surface-card mb-10 flex flex-wrap items-center justify-center gap-2 p-2.5">
+      <button type="button" onclick="smoothNavigate('home')" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Beranda</button>
+      <button type="button" onclick="smoothNavigate('docs')" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Katalog API</button>
+      <button type="button" onclick="smoothNavigate('guides')" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Panduan Bot</button>
+      <a href="/api/openapi.json" target="_blank" rel="noopener noreferrer" class="rounded-xl px-4 py-2 text-xs font-bold text-accent-clay hover:bg-orange-50 transition-colors">OpenAPI 3.1</a>
+      <a href="https://github.com/sbyuxD/wolf-api" target="_blank" rel="noopener noreferrer" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Source code</a>
+    </nav>
+
     <div id="view-home" class="view-section view-visible space-y-12 sm:space-y-14">
 
       <section class="text-center space-y-4 max-w-2xl mx-auto pt-2">
@@ -435,6 +449,45 @@
             </svg>
           </button>
         </div>
+
+        <section id="public-features" class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+            <div>
+              <p class="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-accent-clay">All-in-one toolkit</p>
+              <h2 class="mt-1 font-serif text-3xl text-cream-title">Fitur untuk bot WhatsApp</h2>
+            </div>
+            <p class="max-w-xl text-xs leading-relaxed text-cream-muted">Semua kategori di bawah terlihat untuk publik. Buka katalog untuk menguji route tanpa menebak nama endpoint.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <button type="button" onclick="openCategory('games')" class="surface-card p-5 text-left hover:-translate-y-1">
+              <span class="text-2xl" aria-hidden="true">🎮</span>
+              <span class="mt-3 block text-sm font-bold text-cream-title">Games & Werewolf</span>
+              <span class="mt-1 block text-xs leading-relaxed text-cream-muted">Mini-games, group games, role privat, vote dan phase control.</span>
+            </button>
+            <button type="button" onclick="openCategory('downloader')" class="surface-card p-5 text-left hover:-translate-y-1">
+              <span class="text-2xl" aria-hidden="true">📥</span>
+              <span class="mt-3 block text-sm font-bold text-cream-title">Media & audio</span>
+              <span class="mt-1 block text-xs leading-relaxed text-cream-muted">Downloader dan audio extraction melalui provider yang dikonfigurasi.</span>
+            </button>
+            <button type="button" onclick="openCategory('maker')" class="surface-card p-5 text-left hover:-translate-y-1">
+              <span class="text-2xl" aria-hidden="true">🎨</span>
+              <span class="mt-3 block text-sm font-bold text-cream-title">Maker & sticker</span>
+              <span class="mt-1 block text-xs leading-relaxed text-cream-muted">Kartu, banner, meme, QR, dan SVG untuk dibagikan di chat.</span>
+            </button>
+            <button type="button" onclick="openCategory('tools')" class="surface-card p-5 text-left hover:-translate-y-1">
+              <span class="text-2xl" aria-hidden="true">🧰</span>
+              <span class="mt-3 block text-sm font-bold text-cream-title">Tools WhatsApp</span>
+              <span class="mt-1 block text-xs leading-relaxed text-cream-muted">Format pesan, contact link, vCard, ekstraksi mention, dan utilitas.</span>
+            </button>
+          </div>
+          <div class="surface-card flex flex-col sm:flex-row items-center justify-between gap-4 p-5">
+            <div>
+              <h3 class="text-sm font-bold text-cream-title">Baru pertama mengintegrasikan?</h3>
+              <p class="mt-1 text-xs text-cream-muted">Lihat contoh request, konfigurasi provider, dan batasan deployment untuk game.</p>
+            </div>
+            <button type="button" onclick="smoothNavigate('guides')" class="shrink-0 rounded-xl bg-accent-clay px-4 py-2.5 text-xs font-bold text-white hover:bg-accent-clayHover transition-colors">Buka panduan publik</button>
+          </div>
+        </section>
       </section>
     </div>
 
@@ -483,6 +536,71 @@
         <div class="text-center py-20 text-cream-muted text-xs font-mono">
           Memuat katalog endpoint...
         </div>
+      </div>
+    </div>
+
+    <div id="view-guides" class="view-section view-hidden hidden space-y-8">
+      <div class="flex flex-col gap-3 border-b border-cream-border pb-6">
+        <p class="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-accent-clay">Dokumentasi publik</p>
+        <h2 class="font-serif text-3xl sm:text-4xl text-cream-title">Panduan integrasi bot</h2>
+        <p class="max-w-3xl text-sm leading-relaxed text-cream-body">Contoh request siap pakai, petunjuk provider eksternal, dan batasan penting sebelum menghubungkan Wolf API ke bot WhatsApp.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <section class="surface-card p-6 sm:p-8 space-y-4">
+          <div>
+            <p class="text-[11px] font-mono uppercase tracking-wider text-accent-clay">01 · Kontak WhatsApp</p>
+            <h3 class="mt-1 text-lg font-bold text-cream-title">Buat tautan chat dari nomor</h3>
+          </div>
+          <p class="text-sm leading-relaxed text-cream-body">Nomor nasional Indonesia otomatis dinormalisasi ke format internasional. Tambahkan pesan awal opsional.</p>
+          <pre class="overflow-x-auto rounded-2xl bg-accent-stone p-4 text-xs leading-relaxed text-white"><code>GET /tools/whatsapp-contact?phone=08123456789&amp;text=Halo</code></pre>
+          <a href="/tools/whatsapp-contact?phone=08123456789&amp;text=Halo" target="_blank" rel="noopener noreferrer" class="inline-flex rounded-xl bg-cream-100 px-4 py-2.5 text-xs font-bold text-cream-title hover:bg-cream-200">Coba contoh</a>
+        </section>
+
+        <section class="surface-card p-6 sm:p-8 space-y-4">
+          <div>
+            <p class="text-[11px] font-mono uppercase tracking-wider text-accent-clay">02 · Format pesan</p>
+            <h3 class="mt-1 text-lg font-bold text-cream-title">Panggil dari handler bot</h3>
+          </div>
+          <p class="text-sm leading-relaxed text-cream-body">Gunakan hasil formatter sebagai teks pesan. Ganti API origin dengan host deployment Anda.</p>
+          <pre class="overflow-x-auto rounded-2xl bg-accent-stone p-4 text-xs leading-relaxed text-white"><code>const response = await fetch(
+  `${API_BASE}/tools/whatsapp-format`,
+  {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "Halo grup", style: "bold" })
+  }
+);
+const { result } = await response.json();
+await sock.sendMessage(groupJid, { text: result.formatted });</code></pre>
+        </section>
+
+        <section class="surface-card p-6 sm:p-8 space-y-4">
+          <p class="text-[11px] font-mono uppercase tracking-wider text-accent-clay">03 · Provider media</p>
+          <h3 class="text-lg font-bold text-cream-title">Konfigurasi downloader/audio</h3>
+          <p class="text-sm leading-relaxed text-cream-body">Route media memerlukan instance Cobalt yang Anda operasikan atau memang berhak digunakan. Tanpa konfigurasi, route memberi 503; hosted instance publik tidak dipilih otomatis.</p>
+          <pre class="overflow-x-auto rounded-2xl bg-accent-stone p-4 text-xs leading-relaxed text-white"><code>COBALT_API_URL=https://your-authorized-instance.example
+COBALT_API_KEY=optional-api-key</code></pre>
+          <p class="text-xs leading-relaxed text-cream-muted">Audio-convert mengekstrak/merubah format, bukan efek suara. Unduh hanya media yang Anda miliki atau berhak akses.</p>
+        </section>
+
+        <section class="surface-card p-6 sm:p-8 space-y-4">
+          <p class="text-[11px] font-mono uppercase tracking-wider text-accent-clay">04 · Game stateful</p>
+          <h3 class="text-lg font-bold text-cream-title">Jalankan Werewolf di satu proses</h3>
+          <p class="text-sm leading-relaxed text-cream-body">Role dan token pemain wajib dikirim privat. State tersimpan di memori proses dan hilang saat restart; serverless/multi-instance belum didukung tanpa storage bersama.</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="openCategory('games')" class="rounded-xl bg-cream-100 px-4 py-2.5 text-xs font-bold text-cream-title hover:bg-cream-200">Lihat semua games</button>
+            <a href="/api/openapi.json" target="_blank" rel="noopener noreferrer" class="rounded-xl border border-cream-border px-4 py-2.5 text-xs font-bold text-accent-clay hover:bg-orange-50">Unduh OpenAPI 3.1</a>
+          </div>
+        </section>
+      </div>
+
+      <div class="surface-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6">
+        <div>
+          <h3 class="text-sm font-bold text-cream-title">Butuh route tertentu?</h3>
+          <p class="mt-1 text-xs text-cream-muted">Cari nama atau fungsi di katalog publik, lalu gunakan form tester untuk melihat response real.</p>
+        </div>
+        <button type="button" onclick="smoothNavigate('docs')" class="shrink-0 rounded-xl bg-accent-clay px-4 py-2.5 text-xs font-bold text-white hover:bg-accent-clayHover">Cari di katalog</button>
       </div>
     </div>
 
@@ -643,14 +761,12 @@
     }
 
     function smoothNavigate(targetView) {
-      const homeView = document.getElementById("view-home");
-      const docsView = document.getElementById("view-docs");
-
-      const showingDocs = targetView === "docs";
-      const outgoing = showingDocs ? homeView : docsView;
-      const incoming = showingDocs ? docsView : homeView;
-
-      if (!incoming.classList.contains("hidden")) return;
+      const views = ["home", "docs", "guides"]
+        .map((name) => document.getElementById(`view-${name}`))
+        .filter(Boolean);
+      const incoming = document.getElementById(`view-${targetView}`);
+      const outgoing = views.find((view) => !view.classList.contains("hidden"));
+      if (!incoming || !outgoing || incoming === outgoing) return;
 
       outgoing.classList.remove("view-visible");
       outgoing.classList.add("view-hidden");
@@ -833,6 +949,11 @@
       currentCategory = cat;
       buildCategoryTabs();
       renderEndpoints(document.getElementById("search-input").value.trim().toLowerCase());
+    }
+
+    function openCategory(category) {
+      filterCategory(category);
+      smoothNavigate("docs");
     }
 
     function toggleFolder(cat) {
