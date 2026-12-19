@@ -26,6 +26,24 @@ const convertUnits = (value, from, to, units) => {
   if (!Number.isFinite(converted)) throw createHttpError("Conversion result is outside the supported range");
   return Number(converted.toPrecision(10));
 };
+const normalizeWhatsAppPhone = (value, countryCode) => {
+  const phone = value.trim();
+  const country = countryCode.replace(/^\+/, "");
+  if (!/^\+?[0-9\s().-]+$/.test(phone) || !/^[1-9]\d{0,2}$/.test(country)) {
+    throw createHttpError("Provide a phone number and a valid 1-3 digit country calling code");
+  }
+
+  let digits = phone.replace(/\D/g, "");
+  if (phone.startsWith("00")) digits = digits.slice(2);
+  else if (!phone.startsWith("+")) {
+    if (digits.startsWith("0")) digits = `${country}${digits.slice(1)}`;
+    else if (!digits.startsWith(country)) digits = `${country}${digits}`;
+  }
+  if (!/^[1-9]\d{6,14}$/.test(digits)) {
+    throw createHttpError("Phone number must normalize to 7-15 digits in international format");
+  }
+  return digits;
+};
 
 const morseEncodeMap = {
   a: ".-", b: "-...", c: "-.-.", d: "-..", e: ".", f: "..-.",
@@ -50,6 +68,22 @@ const audioSourceDomains = [
 ];
 
 export default [
+  endpoint("whatsapp-contact", "Normalize a phone number and build a WhatsApp click-to-chat URL plus a conventional phone JID.", {
+    phone: { type: "string", required: true },
+    country_code: { type: "string", default: "62" },
+    text: { type: "string" }
+  }, async (_req, _res, { input }) => {
+    const digits = normalizeWhatsAppPhone(input.phone, input.country_code ?? "62");
+    const message = input.text ? text(input.text, 1000) : "";
+    const url = new URL(`https://wa.me/${digits}`);
+    if (message) url.searchParams.set("text", message);
+    return {
+      phone_e164: `+${digits}`,
+      legacy_jid: `${digits}@s.whatsapp.net`,
+      whatsapp_url: url.toString(),
+      note: "Verify the number with your WhatsApp client before sending; phone-number JIDs are not guaranteed for every account."
+    };
+  }),
   endpoint("audio-convert", "Extract audio from a supported media URL as MP3, OGG, WAV, or Opus using your configured Cobalt instance.", {
     url: { type: "string", required: true },
     format: { type: "string", enum: ["mp3", "ogg", "wav", "opus"] }

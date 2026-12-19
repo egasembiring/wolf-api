@@ -23,6 +23,93 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
+const openApiSchema = (config = {}) => {
+  const rule = typeof config === "object" && config !== null ? config : {};
+  const schema = {
+    type: {
+      string: "string",
+      number: "number",
+      boolean: "boolean"
+    }[rule.type] || "string"
+  };
+  if (Array.isArray(rule.enum)) schema.enum = rule.enum;
+  if (typeof rule.min === "number" && schema.type === "number") schema.minimum = rule.min;
+  if (typeof rule.max === "number" && schema.type === "number") schema.maximum = rule.max;
+  if (rule.default !== undefined) schema.default = rule.default;
+  if (typeof rule.description === "string" && rule.description.trim()) {
+    schema.description = rule.description.trim();
+  }
+  return schema;
+};
+
+const createOpenApiDocument = (pluginEntries) => {
+  const paths = {};
+  const categories = new Set();
+
+  for (const [routePath, plugin] of pluginEntries) {
+    const category = plugin.category || "general";
+    categories.add(category);
+    paths[routePath] ||= {};
+
+    for (const method of plugin.method || ["GET"]) {
+      const methodName = method.toLowerCase();
+      const params = Object.entries(plugin.params || {});
+      const operation = {
+        tags: [category],
+        operationId: `${category}_${plugin.name}_${methodName}`.replace(/[^a-zA-Z0-9_]/g, "_"),
+        summary: plugin.description || `${method} ${routePath}`,
+        responses: {
+          "200": { description: "Successful response; media routes may return non-JSON content." },
+          "400": { description: "Invalid or missing parameters." },
+          "429": { description: "Rate limit exceeded; retry after the Retry-After interval." },
+          default: { description: "Request failed; inspect the JSON error response." }
+        }
+      };
+
+      if (method === "GET") {
+        operation.parameters = params.map(([name, config]) => ({
+          name,
+          in: "query",
+          required: Boolean(config?.required),
+          schema: openApiSchema(config)
+        }));
+      } else if (params.length > 0) {
+        const properties = Object.fromEntries(params.map(([name, config]) => [
+          name,
+          openApiSchema(config)
+        ]));
+        const required = params.filter(([, config]) => Boolean(config?.required)).map(([name]) => name);
+        operation.requestBody = {
+          required: required.length > 0,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties,
+                ...(required.length > 0 ? { required } : {})
+              }
+            }
+          }
+        };
+      }
+
+      paths[routePath][methodName] = operation;
+    }
+  }
+
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "Wolf API",
+      version: "2.0.0",
+      description: "OpenAPI description generated from the live plugin registry."
+    },
+    servers: [{ url: "/", description: "Current Wolf API host" }],
+    tags: [...categories].sort().map((name) => ({ name })),
+    paths
+  };
+};
+
 app.disable("x-powered-by");
 app.set("json spaces", 2);
 
@@ -119,6 +206,12 @@ app.get("/api/endpoints", asyncHandler(async (req, res) => {
     total: totalEndpoints,
     endpoints: grouped
   });
+}));
+
+app.get("/api/openapi.json", asyncHandler(async (_req, res) => {
+  await loadAllPlugins();
+  const sortedEntries = [...plugins.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  return res.json(createOpenApiDocument(sortedEntries));
 }));
 
 app.get("/tools/ping", (req, res, next) => {
