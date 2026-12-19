@@ -26,7 +26,7 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 239);
+  assert.equal(plugins.size, 1051);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
@@ -41,6 +41,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(await resolvePluginRoute("tools", "audio-convert"));
   assert.ok(await resolvePluginRoute("tools", "morse-encode"));
   assert.ok(await resolvePluginRoute("info", "prayer-times"));
+  assert.ok(await resolvePluginRoute("info", "translate-en-to-id"));
   assert.ok(await resolvePluginRoute("search", "anime"));
   assert.ok(await resolvePluginRoute("info", "weather"));
   assert.ok(await resolvePluginRoute("tools", "hash"));
@@ -49,11 +50,15 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 239);
+  assert.equal(registryBody.result.total, 1051);
   assert.equal(registryBody.result.endpoints.games.length, 32);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
   assert.equal(registryBody.result.endpoints.maker.length, 25);
+  assert.equal(
+    registryBody.result.endpoints.info.filter(({ endpoint }) => endpoint.startsWith("/info/translate-")).length,
+    812
+  );
 
   const response = await fetch(`${baseUrl}/info/ping`);
   const body = await response.json();
@@ -388,8 +393,19 @@ test("local utility endpoints hash, encode text, and generate UUIDs", async () =
 
 test("public provider integrations validate and normalize provider data", async () => {
   const nativeFetch = globalThis.fetch;
+  let translationPair;
   globalThis.fetch = async (input, options) => {
     const url = new URL(String(input));
+    if (url.hostname === "api.mymemory.translated.net") {
+      translationPair = url.searchParams.get("langpair");
+      return new Response(JSON.stringify({
+        responseStatus: 200,
+        responseData: { translatedText: "Halo dunia" }
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     if (url.hostname === "api.open-meteo.com") {
       return new Response(JSON.stringify({
         latitude: -6.2,
@@ -611,6 +627,11 @@ test("public provider integrations validate and normalize provider data", async 
         assert.equal(body.result.timezone, "Asia/Jakarta");
         assert.equal(body.result.timings.Fajr, "04:10");
       }],
+      ["/info/translate-en-to-id?text=Hello%20world", (body) => {
+        assert.equal(body.result.translated_text, "Halo dunia");
+        assert.equal(body.result.from, "en");
+        assert.equal(body.result.to, "id");
+      }],
       ["/info/catfact", (body) =>
         assert.equal(body.result.fact, "Cats nap.")],
       ["/info/dog", (body) =>
@@ -651,6 +672,11 @@ test("public provider integrations validate and normalize provider data", async 
       assert.equal(response.status, 200, path);
       verify(body);
     }
+    assert.equal(translationPair, "en|id");
+    const oversizedTranslation = await nativeFetch(
+      `${baseUrl}/info/translate-en-to-id?text=${"a".repeat(501)}`
+    );
+    assert.equal(oversizedTranslation.status, 400);
   } finally {
     globalThis.fetch = nativeFetch;
   }

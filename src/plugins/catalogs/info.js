@@ -31,8 +31,62 @@ const parseDate = (value) => {
   return date.toISOString().slice(0, 10) === value ? date : null;
 };
 const emojis = ["😀", "😎", "🥳", "🌿", "🌻", "🌙", "⭐", "🍀", "🎈", "🧩", "🐳", "🦊", "🍉", "☕", "🎧"];
+const translationLanguages = [
+  { code: "ar", name: "Arabic" },
+  { code: "bn", name: "Bengali" },
+  { code: "de", name: "German" },
+  { code: "en", name: "English" },
+  { code: "es", name: "Spanish" },
+  { code: "fa", name: "Persian" },
+  { code: "fr", name: "French" },
+  { code: "hi", name: "Hindi" },
+  { code: "id", name: "Indonesian" },
+  { code: "it", name: "Italian" },
+  { code: "ja", name: "Japanese" },
+  { code: "jv", name: "Javanese" },
+  { code: "ko", name: "Korean" },
+  { code: "ms", name: "Malay" },
+  { code: "nl", name: "Dutch" },
+  { code: "pl", name: "Polish" },
+  { code: "pt", name: "Portuguese" },
+  { code: "ru", name: "Russian" },
+  { code: "sw", name: "Swahili" },
+  { code: "ta", name: "Tamil" },
+  { code: "te", name: "Telugu" },
+  { code: "th", name: "Thai" },
+  { code: "tl", name: "Filipino" },
+  { code: "tr", name: "Turkish" },
+  { code: "uk", name: "Ukrainian" },
+  { code: "ur", name: "Urdu" },
+  { code: "vi", name: "Vietnamese" },
+  { code: "zh-CN", name: "Simplified Chinese", slug: "zh-cn" },
+  { code: "zh-TW", name: "Traditional Chinese", slug: "zh-tw" }
+];
+const translateText = async (text, from, to, signal) => {
+  if (text.length > 500) throw createHttpError("Text must be 500 characters or fewer");
+  const data = await fetchJson(queryUrl("https://api.mymemory.translated.net/get", {
+    q: text,
+    langpair: `${from}|${to}`
+  }), { signal, source: "MyMemory" });
+  if (data.responseStatus !== 200 || typeof data.responseData?.translatedText !== "string") {
+    throw createHttpError("Translation provider could not translate this text", 502);
+  }
+  return { translated_text: data.responseData.translatedText, from, to, source: "MyMemory" };
+};
+const translationPairEndpoints = translationLanguages.flatMap((from) =>
+  translationLanguages
+    .filter((to) => to.code !== from.code)
+    .map((to) => endpoint(
+      `translate-${from.slug ?? from.code}-to-${to.slug ?? to.code}`,
+      `Translate short text from ${from.name} to ${to.name} using MyMemory.`,
+      { text: { type: "string", required: true } },
+      async (_req, _res, { input, signal }) => translateText(input.text, from.code, to.code, signal),
+      { cache: 60 }
+    ))
+);
 
 export default [
+  ...translationPairEndpoints,
   endpoint("prayer-times", "Get Islamic prayer times for a city and country from Aladhan.", {
     city: { type: "string", required: true },
     country: { type: "string", required: true },
@@ -164,14 +218,10 @@ export default [
     from: { type: "string", required: true },
     to: { type: "string", required: true }
   }, async (_req, _res, { input, signal }) => {
-    if (input.text.length > 500 || !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(input.from) || !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(input.to)) {
+    if (!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(input.from) || !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(input.to)) {
       throw createHttpError("Text must be 500 characters or fewer and language codes must be valid");
     }
-    const data = await fetchJson(queryUrl("https://api.mymemory.translated.net/get", {
-      q: input.text, langpair: `${input.from}|${input.to}`
-    }), { signal, source: "MyMemory" });
-    if (data.responseStatus !== 200) throw createHttpError("Translation provider could not translate this text", 502);
-    return { translated_text: data.responseData?.translatedText, from: input.from, to: input.to, source: "MyMemory" };
+    return translateText(input.text, input.from, input.to, signal);
   }, { cache: 60 }),
   endpoint("air-quality", "Get current air-quality measurements from Open-Meteo.", {
     latitude: { type: "number", required: true, min: -90, max: 90 },
