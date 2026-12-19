@@ -169,8 +169,11 @@ kecuali di Vercel (`VERCEL=1`) yang memakai satu hop. Atur nilainya hanya sesuai
 topologi proxy deployment agar alamat IP dari header yang tidak tepercaya tidak
 bisa dipalsukan.
 
-API sekarang menyediakan **50 endpoint**: seluruh endpoint lama tetap tersedia,
-ditambah endpoint baru berikut.
+API sekarang menyediakan **200 endpoint**. Seluruh route lama tetap tersedia;
+150 route tambahan mengutamakan fitur yang lazim dipakai bot WhatsApp: game,
+reaksi anime SFW, utilitas pesan, pencarian, serta lookup data publik.
+`GET /api/endpoints` mengembalikan katalog lengkap beserta method, deskripsi,
+parameter, dan kategori setiap route.
 
 | Endpoint | Fungsi |
 | :--- | :--- |
@@ -200,6 +203,19 @@ ditambah endpoint baru berikut.
 | `/search/openlibrary`, `/search/quotes`, `/search/pokemon` | Cari buku, quotes, dan data Pokémon |
 | `/maker/brat`, `/tools/shorturl` | SVG Brat lokal dan short link TinyURL |
 
+### Katalog Endpoint Tambahan
+
+Route baru dikelompokkan per kategori; endpoint eksternal memakai host tetap,
+validasi parameter, timeout, dan cache yang disesuaikan dengan jenis datanya.
+
+| Kategori | Route baru |
+| :--- | :--- |
+| Anime SFW | `/anime/neko`, `/anime/shinobu`, `/anime/megumin`, `/anime/cuddle`, `/anime/cry`, `/anime/hug`, `/anime/awoo`, `/anime/kiss`, `/anime/lick`, `/anime/pat`, `/anime/smug`, `/anime/blush`, `/anime/smile`, `/anime/wave`, `/anime/highfive`, `/anime/handhold`, `/anime/nom`, `/anime/glomp`, `/anime/happy`, `/anime/wink`, `/anime/poke`, `/anime/dance` |
+| Games | `/games/coinflip`, `/games/dice`, `/games/rock-paper-scissors`, `/games/magic-8ball`, `/games/pick`, `/games/math-quiz`, `/games/number-quiz`, `/games/word-scramble`, `/games/word-guess`, `/games/riddle`, `/games/trivia`, `/games/capital-quiz`, `/games/true-false`, `/games/would-you-rather`, `/games/truth`, `/games/dare`, `/games/compliment`, `/games/fortune`, `/games/love-meter`, `/games/emoji-quiz`, `/games/color-guess`, `/games/team-split`, `/games/random-letter`, `/games/playing-card`, `/games/odd-one-out` |
+| Tools | `/tools/rot13`, `/tools/hex-encode`, `/tools/hex-decode`, `/tools/binary-encode`, `/tools/binary-decode`, `/tools/morse-encode`, `/tools/morse-decode`, `/tools/reverse`, `/tools/unique-lines`, `/tools/sort-lines`, `/tools/extract-links`, `/tools/extract-emails`, `/tools/extract-hashtags`, `/tools/extract-mentions`, `/tools/emoji-count`, `/tools/temperature`, `/tools/length-convert`, `/tools/weight-convert`, `/tools/volume-convert`, `/tools/time-convert`, `/tools/ip-check`, `/tools/markdown-escape`, `/tools/html-unescape`, `/tools/url-parse`, `/tools/random-string`, `/tools/shuffle-list`, `/tools/text-statistics`, `/tools/sanitize-filename`, `/tools/emoji-codepoint`, `/tools/codepoint-emoji`, `/tools/palindrome`, `/tools/vowel-count`, `/tools/initials`, `/tools/number-format`, `/tools/date-difference`, `/tools/word-frequency`, `/tools/character-frequency`, `/tools/line-number`, `/tools/bytes-format`, `/tools/percentage`, `/tools/base64url-encode`, `/tools/base64url-decode`, `/tools/markdown-strip` |
+| Info | `/info/prayer-times`, `/info/hijri-date`, `/info/quran-chapter`, `/info/quran-random`, `/info/earthquake-latest`, `/info/earthquake-recent`, `/info/advice`, `/info/dictionary`, `/info/meal-random`, `/info/meal-search`, `/info/meal-ingredient`, `/info/meal-categories`, `/info/meal-area`, `/info/random-user`, `/info/number-fact`, `/info/chuck-norris`, `/info/fox`, `/info/duck`, `/info/ip-lookup`, `/info/timezone`, `/info/translate`, `/info/air-quality`, `/info/weather-forecast`, `/info/geocode`, `/info/weekday`, `/info/moon-phase`, `/info/date-info`, `/info/age`, `/info/random-emoji`, `/info/server-time` |
+| Search | `/search/anime`, `/search/manga`, `/search/characters`, `/search/people`, `/search/anime-top`, `/search/manga-top`, `/search/anime-season`, `/search/anime-details`, `/search/manga-details`, `/search/anime-recommendations`, `/search/products`, `/search/recipes`, `/search/users`, `/search/posts`, `/search/comments`, `/search/npm`, `/search/stackoverflow`, `/search/commons-images`, `/search/universities`, `/search/countries`, `/search/synonyms`, `/search/antonyms`, `/search/rhymes`, `/search/related-words`, `/search/sounds-like`, `/search/spelling`, `/search/triggers`, `/search/itunes-music`, `/search/itunes-podcasts`, `/search/itunes-apps` |
+
 Endpoint teks mendukung POST untuk menghindari memasukkan input panjang ke query
 URL. Contoh body:
 
@@ -211,11 +227,13 @@ URL. Contoh body:
 { "text": "hello", "action": "encode" }
 ```
 
-Data cuaca menyertakan atribusi Open-Meteo sesuai lisensi CC BY 4.0. Free API
-Open-Meteo ditujukan untuk penggunaan non-komersial; periksa ketentuan penyedia
-sebelum memakai endpoint ini secara komersial. Endpoint hash hanya untuk
-checksum/integritas data, bukan penyimpanan kata sandi. Semua endpoint eksternal
-tunduk pada ketersediaan, rate limit, dan ketentuan provider masing-masing.
+Data cuaca dan kualitas udara menyertakan atribusi Open-Meteo sesuai lisensi
+CC BY 4.0. Open-Meteo free API ditujukan untuk penggunaan non-komersial; periksa
+ketentuan penyedia sebelum memakai endpoint tersebut secara komersial. Endpoint
+hash hanya untuk checksum/integritas data, bukan penyimpanan kata sandi. Data
+terjemahan dikirim ke provider MyMemory; jangan kirim teks pribadi atau sensitif.
+Semua endpoint eksternal tunduk pada ketersediaan, rate limit, ketentuan provider,
+dan lisensi/atribusi masing-masing.
 
 ### Referensi dan Sumber
 
@@ -233,7 +251,12 @@ repository yang tidak menyatakan lisensi.
 | [Open ER-API](https://open.er-api.com/), [Where the ISS at?](https://docs.wheretheiss.at/w/developer), dan [Sunrise-Sunset.org](https://sunrise-sunset.org/api) | Kurs, lokasi ISS, dan waktu matahari; sumber dikembalikan dalam respons |
 | [JokeAPI](https://jokeapi.dev/v2/), [DummyJSON](https://dummyjson.com/docs/quotes), dan [goQR](https://goqr.me/api/doc/create-qr-code/) | Joke safe-mode, quote, dan URL gambar QR |
 | [GitHub REST API](https://docs.github.com/en/rest/search/search), [Wikipedia API](https://www.mediawiki.org/wiki/API:Search), [Open Library](https://openlibrary.org/dev/docs/api/search), dan [PokéAPI](https://pokeapi.co/docs/v2) | Endpoint pencarian/data |
+| [Jikan API](https://docs.api.jikan.moe/), [DummyJSON](https://dummyjson.com/docs), [Datamuse](https://www.datamuse.com/api/), [npm Registry Search](https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md), [Stack Exchange API](https://api.stackexchange.com/docs), dan [Apple iTunes Search](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/) | Pencarian anime/manga, data contoh, kata, package, pertanyaan, musik, podcast, dan aplikasi |
+| [Wikimedia Commons API](https://commons.wikimedia.org/wiki/Commons:API), [Hipo Universities](https://github.com/Hipo/university-domains-list), dan [REST Countries](https://restcountries.com/) | Pencarian gambar berlisensi, universitas, dan data negara |
+| [Aladhan](https://aladhan.com/prayer-times-api), [Quran.com API](https://api-docs.quran.com/), [BMKG](https://data.bmkg.go.id/), [TheMealDB](https://www.themealdb.com/api.php), [DictionaryAPI](https://dictionaryapi.dev/), dan [Open-Meteo](https://open-meteo.com/en/docs) | Waktu salat, metadata Al-Qur'an, gempa, resep, definisi, cuaca, dan kualitas udara |
+| [MyMemory](https://mymemory.translated.net/doc/spec.php), [ipapi.co](https://ipapi.co/api/), [TimeAPI](https://timeapi.io/swagger/index.html), [Numbers API](http://numbersapi.com/), [RandomFox](https://randomfox.ca/), dan [random-d.uk](https://random-d.uk/api) | Terjemahan, lookup IP, waktu, fakta angka, dan media hewan |
 | [`sbyuxD/kuroneko-base-api`](https://github.com/sbyuxD/kuroneko-base-api) dan [`DanzzAraAra/kuroneko-base-api`](https://github.com/DanzzAraAra/kuroneko-base-api) | Referensi fitur/docs; tidak ada lisensi yang dinyatakan, jadi kodenya tidak disalin |
+| [`FantoX/Atlas-MD` (MIT)](https://github.com/FantoX/Atlas-MD) dan [`neoxr/neoxr-bot` (MIT)](https://github.com/neoxr/neoxr-bot) | Referensi kategori fitur game, tools, converter, pencarian, dan media bot; kode tidak disalin |
 
 📝 Format Penulisan Plugin (Endpoint)
 
@@ -265,6 +288,12 @@ export default {
     };
   }
 };
+
+Untuk kelompok route yang saling terkait, satu modul juga boleh mengekspor
+array berisi beberapa definisi plugin. Setiap definisi perlu memiliki `name`,
+`category`, `description`, `params`, serta fungsi `run` atau `execute` sendiri;
+loader mendaftarkan setiap entri sebagai endpoint mandiri. Lihat contoh di
+`src/plugins/catalogs/`.
 
 Mapping URL Otomatis:
 

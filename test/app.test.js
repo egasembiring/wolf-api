@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, before, test } from "node:test";
-import app from "../src/app.js";
 import { loadAllPlugins, plugins, resolvePluginRoute } from "../src/function.js";
+
+process.env.RATE_LIMIT_MAX_REQUESTS ??= "500";
+const { default: app } = await import("../src/app.js");
 
 let server;
 let baseUrl;
@@ -23,16 +25,27 @@ after(async () => {
   }
 });
 
-test("legacy plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 50);
+test("legacy and catalog plugin routes are loaded and still execute", async () => {
+  assert.equal(plugins.size, 200);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("maker", "brat"));
   assert.ok(await resolvePluginRoute("tools", "shorturl"));
   assert.ok(await resolvePluginRoute("anime", "waifu"));
+  assert.ok(await resolvePluginRoute("anime", "hug"));
+  assert.ok(await resolvePluginRoute("games", "coinflip"));
+  assert.ok(await resolvePluginRoute("tools", "morse-encode"));
+  assert.ok(await resolvePluginRoute("info", "prayer-times"));
+  assert.ok(await resolvePluginRoute("search", "anime"));
   assert.ok(await resolvePluginRoute("info", "weather"));
   assert.ok(await resolvePluginRoute("tools", "hash"));
   assert.ok(await resolvePluginRoute("tools", "base64"));
   assert.ok(await resolvePluginRoute("tools", "uuid"));
+
+  const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
+  const registryBody = await registryResponse.json();
+  assert.equal(registryBody.result.total, 200);
+  assert.equal(registryBody.result.endpoints.games.length, 25);
+  assert.equal(registryBody.result.endpoints.anime.length, 23);
 
   const response = await fetch(`${baseUrl}/info/ping`);
   const body = await response.json();
@@ -41,6 +54,48 @@ test("legacy plugin routes are loaded and still execute", async () => {
 
   const missingInput = await fetch(`${baseUrl}/downloader/capcut`);
   assert.equal(missingInput.status, 400);
+});
+
+test("catalog endpoints provide practical WhatsApp bot utilities and games", async () => {
+  const cases = [
+    ["/games/dice?sides=2&count=3", (body) => {
+      assert.equal(body.result.rolls.length, 3);
+      assert.ok(body.result.rolls.every((roll) => roll === 1 || roll === 2));
+      assert.equal(body.result.sides, 2);
+    }],
+    ["/games/rock-paper-scissors?choice=rock", (body) =>
+      assert.ok(["win", "lose", "draw"].includes(body.result.result))],
+    ["/tools/temperature?value=32&from=f&to=c", (body) =>
+      assert.equal(body.result.value, 0)],
+    ["/tools/length-convert?value=1&from=km&to=m", (body) =>
+      assert.equal(body.result.value, 1000)],
+    ["/tools/extract-links?text=See%20https%3A%2F%2Fexample.com%20and%20https%3A%2F%2Fexample.com", (body) =>
+      assert.deepEqual(body.result.links, ["https://example.com"])],
+    ["/tools/morse-encode?text=SOS", (body) =>
+      assert.equal(body.result.morse, "... --- ...")],
+    ["/tools/percentage?part=1&total=4", (body) =>
+      assert.equal(body.result.percentage, 25)],
+    ["/tools/base64url-encode?text=hello%20world", (body) =>
+      assert.equal(body.result.encoded, "aGVsbG8gd29ybGQ")],
+    ["/tools/bytes-format?bytes=1024", (body) =>
+      assert.equal(body.result.formatted, "1 KiB")],
+    ["/info/weekday?date=2026-01-01", (body) => {
+      assert.equal(body.result.weekday, "Thursday");
+      assert.equal(body.result.day_of_year, 1);
+    }],
+    ["/info/date-info?date=2024-02-29", (body) =>
+      assert.equal(body.result.leap_year, true)]
+  ];
+
+  for (const [path, verify] of cases) {
+    const response = await fetch(`${baseUrl}${path}`);
+    const body = await response.json();
+    assert.equal(response.status, 200, path);
+    verify(body);
+  }
+
+  const invalidDate = await fetch(`${baseUrl}/info/age?birthdate=not-a-date`);
+  assert.equal(invalidDate.status, 400);
 });
 
 test("the added local tool endpoints validate and transform input", async () => {
@@ -159,6 +214,35 @@ test("public provider integrations validate and normalize provider data", async 
     if (url.hostname === "api.waifu.pics") {
       return new Response(JSON.stringify({
         url: "https://i.waifu.pics/example.webp"
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "api.aladhan.com") {
+      return new Response(JSON.stringify({
+        code: 200,
+        data: {
+          date: { readable: "19 Dec 2026" },
+          meta: { timezone: "Asia/Jakarta" },
+          timings: { Fajr: "04:10", Dhuhr: "11:45" }
+        }
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "api.jikan.moe") {
+      return new Response(JSON.stringify({
+        data: [{
+          mal_id: 1,
+          title: "Cowboy Bebop",
+          type: "TV",
+          year: 1998,
+          images: { jpg: { image_url: "https://example.com/anime.jpg" } },
+          url: "https://myanimelist.net/anime/1"
+        }],
+        pagination: { items: { total: 1 } }
       }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
@@ -321,6 +405,14 @@ test("public provider integrations validate and normalize provider data", async 
     const cases = [
       ["/anime/waifu", (body) =>
         assert.equal(body.result.image_url, "https://i.waifu.pics/example.webp")],
+      ["/anime/hug", (body) => {
+        assert.equal(body.result.action, "hug");
+        assert.equal(body.result.image_url, "https://i.waifu.pics/example.webp");
+      }],
+      ["/info/prayer-times?city=Jakarta&country=Indonesia", (body) => {
+        assert.equal(body.result.timezone, "Asia/Jakarta");
+        assert.equal(body.result.timings.Fajr, "04:10");
+      }],
       ["/info/catfact", (body) =>
         assert.equal(body.result.fact, "Cats nap.")],
       ["/info/dog", (body) =>
@@ -348,7 +440,11 @@ test("public provider integrations validate and normalize provider data", async 
       ["/search/quotes?q=simple", (body) =>
         assert.equal(body.result.quotes[0].quote, "Keep it simple.")],
       ["/search/pokemon?name=pikachu", (body) =>
-        assert.equal(body.result.types[0], "electric")]
+        assert.equal(body.result.types[0], "electric")],
+      ["/search/anime?q=cowboy", (body) => {
+        assert.equal(body.result.results[0].title, "Cowboy Bebop");
+        assert.equal(body.result.source, "Jikan");
+      }]
     ];
 
     for (const [path, verify] of cases) {

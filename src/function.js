@@ -355,33 +355,59 @@ export const loadPlugin = async (filePath, forceReload = false) => {
   try {
     const importUrl = `${pathToFileURL(fullPath).href}?v=${mtimeMs}`;
     const imported = await import(importUrl);
-    const definition = imported.default || imported.plugin || imported;
+    const exported = imported.default || imported.plugin || imported;
+    if (
+      !imported.default &&
+      !imported.plugin &&
+      typeof imported.run !== "function" &&
+      typeof imported.execute !== "function"
+    ) {
+      detachFileRoutes(fullPath);
+      return null;
+    }
+    const definitions = Array.isArray(exported) ? exported : [exported];
 
-    const runner =
-      typeof definition?.run === "function"
-        ? definition.run
-        : typeof definition?.execute === "function"
-          ? definition.execute
-          : null;
-
-    if (!runner) {
+    if (definitions.length === 0) {
       detachFileRoutes(fullPath);
       return null;
     }
 
-    const pluginName = normalizeSlug(definition.name || fileSlug, fileSlug);
+    const preparedDefinitions = definitions.map((definition) => {
+      const runner =
+        typeof definition?.run === "function"
+          ? definition.run
+          : typeof definition?.execute === "function"
+            ? definition.execute
+            : null;
 
-    const rawCategories = Array.isArray(definition.categories) && definition.categories.length > 0
-      ? definition.categories
-      : definition.category
-        ? [definition.category]
-        : [folderCategory];
+      if (!runner) {
+        throw new Error("Plugin definition must provide a run or execute function");
+      }
 
-    const categories = [...new Set(rawCategories.map((c) => normalizeSlug(c, folderCategory)))];
+      const pluginName = normalizeSlug(definition.name || fileSlug, fileSlug);
+      const rawCategories =
+        Array.isArray(definition.categories) && definition.categories.length > 0
+          ? definition.categories
+          : definition.category
+            ? [definition.category]
+            : [folderCategory];
+      const categories = [
+        ...new Set(rawCategories.map((category) => normalizeSlug(category, folderCategory)))
+      ];
+      const methods =
+        Array.isArray(definition.method) && definition.method.length > 0
+          ? definition.method.map((method) => String(method).toUpperCase())
+          : ["GET"];
 
-    const methods = Array.isArray(definition.method) && definition.method.length > 0
-      ? definition.method.map((m) => String(m).toUpperCase())
-      : ["GET"];
+      return { definition, runner, pluginName, categories, methods };
+    });
+
+    const catalogRoutes = preparedDefinitions.flatMap(({ pluginName, categories }) =>
+      categories.map((category) => `/${category}/${pluginName}`)
+    );
+    if (new Set(catalogRoutes).size !== catalogRoutes.length) {
+      throw new Error("Plugin catalog contains duplicate routes");
+    }
 
     detachFileRoutes(fullPath);
 
@@ -389,41 +415,47 @@ export const loadPlugin = async (filePath, forceReload = false) => {
     const registeredAliases = [];
     let primaryDescriptor = null;
 
-    for (const category of categories) {
-      const canonicalRoute = `/${category}/${pluginName}`;
-      const descriptor = {
-        run: runner,
-        execute: runner,
-        name: pluginName,
-        category,
-        categories,
-        path: canonicalRoute,
-        method: methods,
-        description: typeof definition.description === "string" ? definition.description.trim() : "",
-        params: definition.params && typeof definition.params === "object" ? definition.params : {},
-        cache: typeof definition.cache === "number" && definition.cache > 0 ? definition.cache : null,
-        timeout: typeof definition.timeout === "number" && definition.timeout > 0 ? definition.timeout : 30000,
-        filePath: fullPath
-      };
+    for (const { definition, runner, pluginName, categories, methods } of preparedDefinitions) {
+      for (const category of categories) {
+        const canonicalRoute = `/${category}/${pluginName}`;
+        const descriptor = {
+          run: runner,
+          execute: runner,
+          name: pluginName,
+          category,
+          categories,
+          path: canonicalRoute,
+          method: methods,
+          description: typeof definition.description === "string" ? definition.description.trim() : "",
+          params: definition.params && typeof definition.params === "object" ? definition.params : {},
+          cache: typeof definition.cache === "number" && definition.cache > 0 ? definition.cache : null,
+          timeout: typeof definition.timeout === "number" && definition.timeout > 0 ? definition.timeout : 30000,
+          filePath: fullPath
+        };
 
-      plugins.set(canonicalRoute, descriptor);
-      registeredRoutes.push(canonicalRoute);
+        plugins.set(canonicalRoute, descriptor);
+        registeredRoutes.push(canonicalRoute);
 
-      if (!primaryDescriptor) {
-        primaryDescriptor = descriptor;
-      }
+        if (!primaryDescriptor) {
+          primaryDescriptor = descriptor;
+        }
 
-      const fileBasedRoute = `/${category}/${fileSlug}`;
-      if (fileBasedRoute !== canonicalRoute) {
-        routeAliases.set(fileBasedRoute, canonicalRoute);
-        registeredAliases.push(fileBasedRoute);
+        if (definitions.length === 1) {
+          const fileBasedRoute = `/${category}/${fileSlug}`;
+          if (fileBasedRoute !== canonicalRoute) {
+            routeAliases.set(fileBasedRoute, canonicalRoute);
+            registeredAliases.push(fileBasedRoute);
+          }
+        }
       }
     }
 
-    const folderRoute = `/${folderCategory}/${fileSlug}`;
-    if (!plugins.has(folderRoute) && !routeAliases.has(folderRoute) && registeredRoutes.length > 0) {
-      routeAliases.set(folderRoute, registeredRoutes[0]);
-      registeredAliases.push(folderRoute);
+    if (definitions.length === 1) {
+      const folderRoute = `/${folderCategory}/${fileSlug}`;
+      if (!plugins.has(folderRoute) && !routeAliases.has(folderRoute) && registeredRoutes.length > 0) {
+        routeAliases.set(folderRoute, registeredRoutes[0]);
+        registeredAliases.push(folderRoute);
+      }
     }
 
     fileRegistry.set(fullPath, {
