@@ -362,6 +362,38 @@ test("public provider integrations validate and normalize provider data", async 
   }
 });
 
+test("provider network failures return 502 responses", async () => {
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(String(input));
+    if (
+      url.hostname === "api.github.com" ||
+      url.hostname === "tinyurl.com"
+    ) {
+      throw new TypeError("network unavailable");
+    }
+    return nativeFetch(input, options);
+  };
+
+  try {
+    const providerResponse = await nativeFetch(
+      `${baseUrl}/search/github?q=network-failure`
+    );
+    const providerBody = await providerResponse.json();
+    assert.equal(providerResponse.status, 502);
+    assert.equal(providerBody.message, "Upstream service unavailable");
+
+    const shortUrl = new URL(`${baseUrl}/tools/shorturl`);
+    shortUrl.searchParams.set("url", "https://example.com");
+    const shortUrlResponse = await nativeFetch(shortUrl);
+    const shortUrlBody = await shortUrlResponse.json();
+    assert.equal(shortUrlResponse.status, 502);
+    assert.equal(shortUrlBody.message, "Upstream service unavailable");
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+});
+
 test("Brat maker returns escaped SVG without an external provider", async () => {
   const response = await fetch(
     `${baseUrl}/maker/brat?text=${encodeURIComponent("<script>& hello")}`

@@ -76,16 +76,36 @@ export default {
     const apiUrl = new URL("https://tinyurl.com/api-create.php");
     apiUrl.searchParams.set("url", targetUrl.toString());
 
-    const response = await safeFetch(
-      apiUrl,
-      { signal, redirect: "error", headers: { Accept: "text/plain" } },
-      10_000
-    );
+    let response;
+    try {
+      response = await safeFetch(
+        apiUrl,
+        { signal, redirect: "error", headers: { Accept: "text/plain" } },
+        10_000
+      );
+    } catch (error) {
+      if (error?.name === "AbortError" || /timed out/i.test(error?.message || "")) {
+        throw error;
+      }
+      throw createHttpError("Short URL provider is unavailable", 502);
+    }
     if (!response.ok) {
       throw createHttpError("Short URL provider is unavailable", 502);
     }
 
-    const shortUrlText = (await readBoundedText(response, 4096, signal)).trim();
+    let shortUrlText;
+    try {
+      shortUrlText = (await readBoundedText(response, 4096, signal)).trim();
+    } catch (error) {
+      if (
+        error?.statusCode ||
+        error?.name === "AbortError" ||
+        /timed out/i.test(error?.message || "")
+      ) {
+        throw error;
+      }
+      throw createHttpError("Short URL provider is unavailable", 502);
+    }
     let shortUrl;
     try {
       shortUrl = new URL(shortUrlText);

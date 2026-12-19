@@ -7,15 +7,23 @@ export const fetchJson = async (
   url,
   { signal, timeoutMs = 10_000, headers = {}, source = "Provider" } = {}
 ) => {
-  const response = await safeFetch(
-    url,
-    {
-      signal,
-      redirect: "error",
-      headers: { Accept: "application/json", ...headers }
-    },
-    timeoutMs
-  );
+  let response;
+  try {
+    response = await safeFetch(
+      url,
+      {
+        signal,
+        redirect: "error",
+        headers: { Accept: "application/json", ...headers }
+      },
+      timeoutMs
+    );
+  } catch (error) {
+    if (error?.name === "AbortError" || /timed out/i.test(error?.message || "")) {
+      throw error;
+    }
+    throw createHttpError(`${source} is unavailable`, 502);
+  }
   if (!response.ok) {
     if (response.status === 404) {
       throw createHttpError(`${source} did not find the requested resource`, 404);

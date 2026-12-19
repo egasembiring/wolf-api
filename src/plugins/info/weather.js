@@ -1,7 +1,4 @@
-import { safeFetch } from "../../function.js";
-
-const createHttpError = (message, statusCode) =>
-  Object.assign(new Error(message), { statusCode });
+import { createHttpError, fetchJson } from "../shared/provider.js";
 
 export default {
   name: "weather",
@@ -59,16 +56,10 @@ export default {
     url.searchParams.set("temperature_unit", input.temperature_unit);
     url.searchParams.set("timezone", input.timezone);
 
-    const response = await safeFetch(
+    const data = await fetchJson(
       url,
-      { signal, redirect: "error", headers: { Accept: "application/json" } },
-      10_000
+      { signal, timeoutMs: 10_000, source: "Weather provider" }
     );
-    if (!response.ok) {
-      throw createHttpError("Weather provider is unavailable", 502);
-    }
-
-    const data = await response.json();
     if (!data?.current || !data?.current_units) {
       throw createHttpError("Weather provider returned an invalid response", 502);
     }
