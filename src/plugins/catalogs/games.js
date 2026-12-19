@@ -25,6 +25,19 @@ const endpoint = (name, description, params, execute) => ({
 const werewolfGames = new Map();
 const WEREWOLF_TTL_MS = 2 * 60 * 60 * 1000;
 const WEREWOLF_MAX_GAMES = 1000;
+const classicGames = new Map();
+const CLASSIC_GAME_TTL_MS = 2 * 60 * 60 * 1000;
+const CLASSIC_GAME_MAX = 1000;
+const hangmanWords = [
+  "lantern", "journey", "puzzle", "planet", "garden", "breeze",
+  "comet", "harbor", "candle", "forest", "orange", "rocket",
+  "window", "silver", "bridge", "camera", "coffee", "dragon"
+];
+const ticTacToeWins = [
+  [0, 1, 2], [3, 4, 5], [6, 7, 8],
+  [0, 3, 6], [1, 4, 7], [2, 5, 8],
+  [0, 4, 8], [2, 4, 6]
+];
 const tokenDigest = (token) => createHash("sha256").update(token).digest();
 const tokenMatches = (token, digest) => {
   if (typeof token !== "string" || token.length < 32) return false;
@@ -77,6 +90,54 @@ const werewolfEndpoint = (name, description, params, execute) => ({
   ...endpoint(name, description, params, execute),
   method: ["POST"],
   timeout: 10_000
+});
+const postGameEndpoint = (name, description, params, execute) => ({
+  ...endpoint(name, description, params, execute),
+  method: ["POST"],
+  timeout: 10_000
+});
+const pruneClassicGames = () => {
+  const now = Date.now();
+  for (const [id, game] of classicGames) {
+    if (now - game.updatedAt > CLASSIC_GAME_TTL_MS) classicGames.delete(id);
+  }
+};
+const saveClassicGame = (game) => {
+  pruneClassicGames();
+  if (classicGames.size >= CLASSIC_GAME_MAX) {
+    const oldest = [...classicGames.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0];
+    if (oldest) classicGames.delete(oldest[0]);
+  }
+  classicGames.set(game.id, game);
+};
+const findClassicGame = (gameId) => {
+  pruneClassicGames();
+  const game = classicGames.get(gameId);
+  if (!game) throw createHttpError("Game was not found or has expired", 404);
+  return game;
+};
+const requireClassicPlayer = (game, token) => {
+  const index = game.players.findIndex((player) => tokenMatches(token, player.tokenDigest));
+  if (index < 0) throw createHttpError("A valid player token is required", 401);
+  game.updatedAt = Date.now();
+  return index;
+};
+const ticTacToeState = (game) => ({
+  game_id: game.id,
+  board: [...game.board],
+  players: game.players.map(({ name, mark }) => ({ name, mark })),
+  next: game.status === "active" ? game.players[game.turn].name : null,
+  status: game.status,
+  winner: game.winner
+});
+const hangmanState = (game) => ({
+  game_id: game.id,
+  masked_word: [...game.answer].map((letter) => game.guesses.has(letter) ? letter : "_").join(" "),
+  guessed_letters: [...game.guesses].sort(),
+  wrong_guesses: game.wrongGuesses,
+  attempts_remaining: game.maxWrong - game.wrongGuesses.length,
+  status: game.status,
+  ...(game.status === "active" ? {} : { answer: game.answer })
 });
 
 const truths = [
@@ -309,6 +370,126 @@ export default [
       answer: { title: track.trackName, artist: track.artistName },
       source: "Apple iTunes"
     };
+  }),
+  postGameEndpoint("tic-tac-toe-create", "Start a two-player tic-tac-toe match and issue private player tokens.", {
+    player1: { type: "string", required: true },
+    player2: { type: "string", required: true }
+  }, async (_req, _res, { input }) => {
+    const names = [input.player1.trim(), input.player2.trim()];
+    if (names.some((name) => !name || [...name].length > 32)) {
+      throw createHttpError("Player names must be 1 to 32 characters long");
+    }
+    if (names[0].toLocaleLowerCase() === names[1].toLocaleLowerCase()) {
+      throw createHttpError("Players must have different names");
+    }
+
+    const assignments = names.map((name, index) => {
+      const token = randomBytes(32).toString("base64url");
+      return {
+        player: { name, mark: index === 0 ? "X" : "O", tokenDigest: tokenDigest(token) },
+        assignment: { name, mark: index === 0 ? "X" : "O", player_token: token }
+      };
+    });
+    const game = {
+      id: randomBytes(16).toString("base64url"),
+      players: assignments.map(({ player }) => player),
+      board: Array(9).fill(null),
+      turn: 0,
+      moves: 0,
+      status: "active",
+      winner: null,
+      updatedAt: Date.now()
+    };
+    saveClassicGame(game);
+    return {
+      game_id: game.id,
+      assignments: assignments.map(({ assignment }) => assignment),
+      state: ticTacToeState(game)
+    };
+  }),
+  postGameEndpoint("tic-tac-toe-move", "Submit a validated move using a player's private token.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true },
+    position: { type: "number", required: true, min: 0, max: 8 }
+  }, async (_req, _res, { input }) => {
+    const game = findClassicGame(input.game_id);
+    const playerIndex = requireClassicPlayer(game, input.token);
+    if (game.status !== "active") throw createHttpError("This match has already ended", 409);
+    if (playerIndex !== game.turn) throw createHttpError("Wait for your turn", 409);
+    if (!Number.isSafeInteger(input.position)) throw createHttpError("Position must be an integer from 0 to 8");
+    if (game.board[input.position] !== null) throw createHttpError("That board position is already occupied", 409);
+
+    game.board[input.position] = game.players[playerIndex].mark;
+    game.moves += 1;
+    const hasWon = ticTacToeWins.some((line) => line.every((position) =>
+      game.board[position] === game.players[playerIndex].mark
+    ));
+    if (hasWon) {
+      game.status = "won";
+      game.winner = game.players[playerIndex].name;
+    } else if (game.moves === 9) {
+      game.status = "draw";
+    } else {
+      game.turn = 1 - game.turn;
+    }
+    return { accepted: true, state: ticTacToeState(game) };
+  }),
+  postGameEndpoint("tic-tac-toe-state", "Read a match board after authenticating as either player.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true }
+  }, async (_req, _res, { input }) => {
+    const game = findClassicGame(input.game_id);
+    requireClassicPlayer(game, input.token);
+    return ticTacToeState(game);
+  }),
+  postGameEndpoint("hangman-create", "Start a Hangman round with a random word and private player token.", {}, async () => {
+    const token = randomBytes(32).toString("base64url");
+    const game = {
+      id: randomBytes(16).toString("base64url"),
+      players: [{ tokenDigest: tokenDigest(token) }],
+      answer: choose(hangmanWords),
+      guesses: new Set(),
+      wrongGuesses: [],
+      maxWrong: 6,
+      status: "active",
+      updatedAt: Date.now()
+    };
+    saveClassicGame(game);
+    return {
+      game_id: game.id,
+      player_token: token,
+      max_wrong_guesses: game.maxWrong,
+      state: hangmanState(game)
+    };
+  }),
+  postGameEndpoint("hangman-guess", "Submit one letter to a private-token Hangman round.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true },
+    letter: { type: "string", required: true }
+  }, async (_req, _res, { input }) => {
+    const game = findClassicGame(input.game_id);
+    requireClassicPlayer(game, input.token);
+    if (game.status !== "active") throw createHttpError("This round has already ended", 409);
+    const letter = input.letter.toLowerCase();
+    if (!/^[a-z]$/.test(letter)) throw createHttpError("Guess exactly one letter from A to Z");
+    if (game.guesses.has(letter)) throw createHttpError("That letter was already guessed", 409);
+
+    game.guesses.add(letter);
+    if (game.answer.includes(letter)) {
+      if ([...game.answer].every((character) => game.guesses.has(character))) game.status = "won";
+    } else {
+      game.wrongGuesses.push(letter);
+      if (game.wrongGuesses.length >= game.maxWrong) game.status = "lost";
+    }
+    return { accepted: true, state: hangmanState(game) };
+  }),
+  postGameEndpoint("hangman-state", "Read a Hangman round without revealing its answer before the game ends.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true }
+  }, async (_req, _res, { input }) => {
+    const game = findClassicGame(input.game_id);
+    requireClassicPlayer(game, input.token);
+    return hangmanState(game);
   }),
   endpoint("true-false", "Create a simple true-or-false science or geography question.", {}, async () => {
     const item = choose([

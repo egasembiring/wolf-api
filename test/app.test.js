@@ -27,7 +27,7 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 249);
+  assert.equal(plugins.size, 255);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
@@ -42,6 +42,12 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(await resolvePluginRoute("games", "flag-quiz"));
   assert.ok(await resolvePluginRoute("games", "chemistry-quiz"));
   assert.ok(await resolvePluginRoute("games", "song-quiz"));
+  assert.ok(await resolvePluginRoute("games", "tic-tac-toe-create"));
+  assert.ok(await resolvePluginRoute("games", "tic-tac-toe-move"));
+  assert.ok(await resolvePluginRoute("games", "tic-tac-toe-state"));
+  assert.ok(await resolvePluginRoute("games", "hangman-create"));
+  assert.ok(await resolvePluginRoute("games", "hangman-guess"));
+  assert.ok(await resolvePluginRoute("games", "hangman-state"));
   assert.ok(await resolvePluginRoute("games", "werewolf-create"));
   assert.ok(await resolvePluginRoute("tools", "audio-convert"));
   assert.ok(await resolvePluginRoute("tools", "tts"));
@@ -61,8 +67,8 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 249);
-  assert.equal(registryBody.result.endpoints.games.length, 35);
+  assert.equal(registryBody.result.total, 255);
+  assert.equal(registryBody.result.endpoints.games.length, 41);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
   assert.equal(registryBody.result.endpoints.maker.length, 26);
@@ -87,7 +93,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);
   assert.equal(openApi.openapi, "3.1.0");
-  assert.equal(Object.keys(openApi.paths).length, 261);
+  assert.equal(Object.keys(openApi.paths).length, 267);
   assert.ok(openApi.paths["/api/auth/register"].post);
   assert.deepEqual(openApi.paths["/api/auth/change-password"].post.security, [{ SessionCookie: [] }]);
   assert.deepEqual(openApi.paths["/api/keys"].post.security, [{ SessionCookie: [] }]);
@@ -96,6 +102,10 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.deepEqual(
     openApi.paths["/games/werewolf-create"].post.requestBody.content["application/json"].schema.required,
     ["players"]
+  );
+  assert.deepEqual(
+    openApi.paths["/games/tic-tac-toe-move"].post.requestBody.content["application/json"].schema.required,
+    ["game_id", "token", "position"]
   );
   assert.ok(openApi.paths["/info/translate"].get.parameters.some((parameter) =>
     parameter.name === "from" && parameter.required
@@ -389,6 +399,98 @@ test("catalog endpoints provide practical WhatsApp bot utilities and games", asy
 
   const invalidDate = await fetch(`${baseUrl}/info/age?birthdate=not-a-date`);
   assert.equal(invalidDate.status, 400);
+});
+
+test("Tic-tac-toe enforces turns and Hangman hides its answer until the round ends", async () => {
+  const postGame = async (route, payload) => {
+    const response = await fetch(`${baseUrl}/games/${route}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    return { response, body: await response.json() };
+  };
+
+  const created = await postGame("tic-tac-toe-create", {
+    player1: "Alice",
+    player2: "Bob"
+  });
+  assert.equal(created.response.status, 200);
+  const game = created.body.result;
+  const [alice, bob] = game.assignments.map(({ player_token }) => player_token);
+
+  const invalidToken = await postGame("tic-tac-toe-move", {
+    game_id: game.game_id,
+    token: "x".repeat(32),
+    position: 0
+  });
+  assert.equal(invalidToken.response.status, 401);
+
+  const fractionalPosition = await postGame("tic-tac-toe-move", {
+    game_id: game.game_id,
+    token: alice,
+    position: 0.5
+  });
+  assert.equal(fractionalPosition.response.status, 400);
+
+  const outOfTurn = await postGame("tic-tac-toe-move", {
+    game_id: game.game_id,
+    token: bob,
+    position: 0
+  });
+  assert.equal(outOfTurn.response.status, 409);
+
+  const firstMove = await postGame("tic-tac-toe-move", {
+    game_id: game.game_id,
+    token: alice,
+    position: 0
+  });
+  assert.equal(firstMove.response.status, 200);
+  const occupiedPosition = await postGame("tic-tac-toe-move", {
+    game_id: game.game_id,
+    token: bob,
+    position: 0
+  });
+  assert.equal(occupiedPosition.response.status, 409);
+
+  for (const [token, position] of [[bob, 1], [alice, 3], [bob, 2], [alice, 6]]) {
+    const move = await postGame("tic-tac-toe-move", {
+      game_id: game.game_id,
+      token,
+      position
+    });
+    assert.equal(move.response.status, 200);
+  }
+  const finished = await postGame("tic-tac-toe-state", { game_id: game.game_id, token: bob });
+  assert.equal(finished.body.result.status, "won");
+  assert.equal(finished.body.result.winner, "Alice");
+
+  const hangman = await postGame("hangman-create", {});
+  assert.equal(hangman.response.status, 200);
+  const round = hangman.body.result;
+  assert.doesNotMatch(round.state.masked_word, /[a-z]/);
+  assert.equal("answer" in round.state, false);
+
+  const hiddenState = await postGame("hangman-state", {
+    game_id: round.game_id,
+    token: round.player_token
+  });
+  assert.equal(hiddenState.body.result.status, "active");
+  assert.equal("answer" in hiddenState.body.result, false);
+
+  const wrongGuess = await postGame("hangman-guess", {
+    game_id: round.game_id,
+    token: round.player_token,
+    letter: "q"
+  });
+  assert.equal(wrongGuess.response.status, 200);
+  assert.equal(wrongGuess.body.result.state.attempts_remaining, 5);
+  const duplicateGuess = await postGame("hangman-guess", {
+    game_id: round.game_id,
+    token: round.player_token,
+    letter: "q"
+  });
+  assert.equal(duplicateGuess.response.status, 409);
 });
 
 test("the added local tool endpoints validate and transform input", async () => {
