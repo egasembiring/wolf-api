@@ -169,7 +169,7 @@ kecuali di Vercel (`VERCEL=1`) yang memakai satu hop. Atur nilainya hanya sesuai
 topologi proxy deployment agar alamat IP dari header yang tidak tepercaya tidak
 bisa dipalsukan.
 
-API sekarang menyediakan **231 endpoint**. Seluruh route lama tetap tersedia;
+API sekarang menyediakan **239 endpoint**. Seluruh route lama tetap tersedia;
 route tambahan mengutamakan fitur yang lazim dipakai bot WhatsApp: downloader,
 maker, game, reaksi anime SFW, utilitas pesan, pencarian, dan lookup data publik.
 `GET /api/endpoints` mengembalikan katalog lengkap beserta method, deskripsi,
@@ -182,6 +182,7 @@ parameter, dan kategori setiap route.
 | `/tools/json-format`, `/tools/json-minify` | Validasi dan format/minify JSON |
 | `/tools/slugify` | Ubah teks menjadi slug URL |
 | `/tools/word-count` | Hitung kata, karakter, baris, dan byte UTF-8 |
+| `/tools/audio-convert` | Ekstrak/konversi audio media terdukung via instance Cobalt |
 | `/tools/text-transform` | Uppercase, lowercase, title case, atau reverse |
 | `/tools/random-number` | Integer acak kriptografis dalam rentang |
 | `/tools/password` | Password acak dengan huruf, angka, dan simbol |
@@ -213,7 +214,7 @@ validasi parameter, timeout, dan cache yang disesuaikan dengan jenis datanya.
 | Downloader via Cobalt | `/downloader/tiktok`, `/downloader/tiktok-audio`, `/downloader/facebook`, `/downloader/twitter`, `/downloader/reddit`, `/downloader/soundcloud`, `/downloader/pinterest`, `/downloader/vimeo`, `/downloader/twitch`, `/downloader/youtube-audio`, `/downloader/youtube-video` |
 | Maker SVG | `/maker/text-card`, `/maker/quote-card`, `/maker/meme-card`, `/maker/logo-card`, `/maker/banner`, `/maker/welcome-card`, `/maker/goodbye-card`, `/maker/sticker-text-svg`, `/maker/profile-card`, `/maker/thumbnail-card`, `/maker/poll-card`, `/maker/event-card`, `/maker/birthday-card`, `/maker/announcement-card`, `/maker/status-card`, `/maker/music-card`, `/maker/code-card`, `/maker/link-card`, `/maker/scoreboard-card`, `/maker/group-rules-card` |
 | Anime SFW | `/anime/neko`, `/anime/shinobu`, `/anime/megumin`, `/anime/cuddle`, `/anime/cry`, `/anime/hug`, `/anime/awoo`, `/anime/kiss`, `/anime/lick`, `/anime/pat`, `/anime/smug`, `/anime/blush`, `/anime/smile`, `/anime/wave`, `/anime/highfive`, `/anime/handhold`, `/anime/nom`, `/anime/glomp`, `/anime/happy`, `/anime/wink`, `/anime/poke`, `/anime/dance` |
-| Games | `/games/coinflip`, `/games/dice`, `/games/rock-paper-scissors`, `/games/magic-8ball`, `/games/pick`, `/games/math-quiz`, `/games/number-quiz`, `/games/word-scramble`, `/games/word-guess`, `/games/riddle`, `/games/trivia`, `/games/capital-quiz`, `/games/true-false`, `/games/would-you-rather`, `/games/truth`, `/games/dare`, `/games/compliment`, `/games/fortune`, `/games/love-meter`, `/games/emoji-quiz`, `/games/color-guess`, `/games/team-split`, `/games/random-letter`, `/games/playing-card`, `/games/odd-one-out` |
+| Games | `/games/coinflip`, `/games/dice`, `/games/rock-paper-scissors`, `/games/magic-8ball`, `/games/pick`, `/games/math-quiz`, `/games/number-quiz`, `/games/word-scramble`, `/games/word-guess`, `/games/riddle`, `/games/trivia`, `/games/capital-quiz`, `/games/true-false`, `/games/would-you-rather`, `/games/truth`, `/games/dare`, `/games/compliment`, `/games/fortune`, `/games/love-meter`, `/games/emoji-quiz`, `/games/color-guess`, `/games/team-split`, `/games/random-letter`, `/games/playing-card`, `/games/odd-one-out`, and 7 stateful Werewolf routes |
 | Tools | `/tools/rot13`, `/tools/hex-encode`, `/tools/hex-decode`, `/tools/binary-encode`, `/tools/binary-decode`, `/tools/morse-encode`, `/tools/morse-decode`, `/tools/reverse`, `/tools/unique-lines`, `/tools/sort-lines`, `/tools/extract-links`, `/tools/extract-emails`, `/tools/extract-hashtags`, `/tools/extract-mentions`, `/tools/emoji-count`, `/tools/temperature`, `/tools/length-convert`, `/tools/weight-convert`, `/tools/volume-convert`, `/tools/time-convert`, `/tools/ip-check`, `/tools/markdown-escape`, `/tools/html-unescape`, `/tools/url-parse`, `/tools/random-string`, `/tools/shuffle-list`, `/tools/text-statistics`, `/tools/sanitize-filename`, `/tools/emoji-codepoint`, `/tools/codepoint-emoji`, `/tools/palindrome`, `/tools/vowel-count`, `/tools/initials`, `/tools/number-format`, `/tools/date-difference`, `/tools/word-frequency`, `/tools/character-frequency`, `/tools/line-number`, `/tools/bytes-format`, `/tools/percentage`, `/tools/base64url-encode`, `/tools/base64url-decode`, `/tools/markdown-strip` |
 | Info | `/info/prayer-times`, `/info/hijri-date`, `/info/quran-chapter`, `/info/quran-random`, `/info/earthquake-latest`, `/info/earthquake-recent`, `/info/advice`, `/info/dictionary`, `/info/meal-random`, `/info/meal-search`, `/info/meal-ingredient`, `/info/meal-categories`, `/info/meal-area`, `/info/random-user`, `/info/number-fact`, `/info/chuck-norris`, `/info/fox`, `/info/duck`, `/info/ip-lookup`, `/info/timezone`, `/info/translate`, `/info/air-quality`, `/info/weather-forecast`, `/info/geocode`, `/info/weekday`, `/info/moon-phase`, `/info/date-info`, `/info/age`, `/info/random-emoji`, `/info/server-time` |
 | Search | `/search/anime`, `/search/manga`, `/search/characters`, `/search/people`, `/search/anime-top`, `/search/manga-top`, `/search/anime-season`, `/search/anime-details`, `/search/manga-details`, `/search/anime-recommendations`, `/search/products`, `/search/recipes`, `/search/users`, `/search/posts`, `/search/comments`, `/search/npm`, `/search/stackoverflow`, `/search/commons-images`, `/search/universities`, `/search/countries`, `/search/synonyms`, `/search/antonyms`, `/search/rhymes`, `/search/related-words`, `/search/sounds-like`, `/search/spelling`, `/search/triggers`, `/search/itunes-music`, `/search/itunes-podcasts`, `/search/itunes-apps` |
@@ -229,6 +230,38 @@ URL. Contoh body:
 { "text": "hello", "action": "encode" }
 ```
 
+Ekstrak audio dari URL platform yang didukung dengan `/tools/audio-convert`:
+
+```json
+{ "url": "https://youtu.be/example", "format": "opus" }
+```
+
+### Game Werewolf (WW)
+
+Semua route Werewolf hanya menerima POST JSON. Buat game dengan minimal 6 dan
+maksimal 20 nama pemain yang dipisahkan koma:
+
+```json
+{ "players": "Alice,Bob,Carol,Dan,Eve,Frank" }
+```
+
+`POST /games/werewolf-create` mengembalikan `game_id`, token moderator, dan
+assignment berisi role serta token privat tiap pemain. Bot harus mengirim
+assignment hanya melalui DM ke pemain terkait; jangan kirim response create
+atau token moderator ke grup. Pemain membaca role sendiri melalui
+`/games/werewolf-role`, mengirim aksi malam lewat `/games/werewolf-action`,
+dan memberikan vote siang lewat `/games/werewolf-vote`. Moderator memakai
+`/games/werewolf-advance` untuk resolusi fase; `force: true` mengizinkan fase
+berjalan meski beberapa aksi/vote belum masuk. `/games/werewolf-state` hanya
+mengembalikan fase, status hidup, dan event tanpa role rahasia, sedangkan
+`/games/werewolf-end` mengakhiri permainan.
+
+Game memakai state memori proses, otomatis kedaluwarsa setelah 2 jam tanpa
+aktivitas, dan menyimpan maksimal 1.000 game. Karena itu restart server
+menghapus game dan deployment serverless/multi-instance tidak menjamin semua
+request melihat state yang sama; jalankan satu proses server persisten untuk
+game Werewolf sampai storage bersama ditambahkan.
+
 Data cuaca dan kualitas udara menyertakan atribusi Open-Meteo sesuai lisensi
 CC BY 4.0. Open-Meteo free API ditujukan untuk penggunaan non-komersial; periksa
 ketentuan penyedia sebelum memakai endpoint tersebut secara komersial. Endpoint
@@ -240,6 +273,9 @@ dan lisensi/atribusi masing-masing.
 Endpoint downloader baru memerlukan instance Cobalt yang Anda operasikan atau
 memiliki izin untuk gunakan. Hosted instances publik tidak dipakai secara
 default; tanpa konfigurasi endpoint mengembalikan `503`.
+`/tools/audio-convert` menggunakan persyaratan yang sama dan dapat menghasilkan
+MP3, OGG, WAV, atau Opus dari URL platform yang didukung; ini bukan pemrosesan
+efek suara seperti nightcore, bass boost, atau reverse.
 
 ```env
 COBALT_API_URL=https://your-own-cobalt-instance.example

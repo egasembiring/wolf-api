@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { createHttpError } from "../shared/provider.js";
 
 const choose = (items) => items[randomInt(items.length)];
@@ -9,6 +9,62 @@ const endpoint = (name, description, params, execute) => ({
   method: ["GET", "POST"],
   params,
   execute
+});
+const werewolfGames = new Map();
+const WEREWOLF_TTL_MS = 2 * 60 * 60 * 1000;
+const WEREWOLF_MAX_GAMES = 1000;
+const tokenDigest = (token) => createHash("sha256").update(token).digest();
+const tokenMatches = (token, digest) => {
+  if (typeof token !== "string" || token.length < 32) return false;
+  return timingSafeEqual(tokenDigest(token), digest);
+};
+const findGame = (gameId) => {
+  const now = Date.now();
+  for (const [id, game] of werewolfGames) {
+    if (now - game.updatedAt > WEREWOLF_TTL_MS) werewolfGames.delete(id);
+  }
+  const game = werewolfGames.get(gameId);
+  if (!game) throw createHttpError("Werewolf game was not found or has expired", 404);
+  game.updatedAt = now;
+  return game;
+};
+const findPlayer = (game, name) =>
+  game.players.find((player) => player.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+const playerForToken = (game, token) => game.players.find((player) => tokenMatches(token, player.tokenDigest));
+const requirePlayer = (game, token) => {
+  const player = playerForToken(game, token);
+  if (!player) throw createHttpError("A valid player token is required", 401);
+  return player;
+};
+const requireModerator = (game, token) => {
+  if (!tokenMatches(token, game.moderatorDigest)) {
+    throw createHttpError("A valid moderator token is required", 401);
+  }
+};
+const werewolfState = (game) => ({
+  game_id: game.id,
+  phase: game.phase,
+  day: game.day,
+  winner: game.winner,
+  players: game.players.map(({ name, alive }) => ({ name, alive })),
+  events: [...game.events]
+});
+const checkWerewolfWinner = (game) => {
+  const living = game.players.filter((player) => player.alive);
+  const wolves = living.filter((player) => player.role === "werewolf").length;
+  const villagers = living.length - wolves;
+  if (wolves === 0) return "villagers";
+  if (wolves >= villagers) return "werewolves";
+  return null;
+};
+const addWerewolfEvent = (game, event) => {
+  game.events.push(event);
+  if (game.events.length > 25) game.events.shift();
+};
+const werewolfEndpoint = (name, description, params, execute) => ({
+  ...endpoint(name, description, params, execute),
+  method: ["POST"],
+  timeout: 10_000
 });
 
 const truths = [
@@ -225,5 +281,247 @@ export default [
     letter: String.fromCharCode(65 + randomInt(26))
   })),
   endpoint("playing-card", "Draw one card from a standard 52-card deck.", {}, async () => choose(morseCards)),
-  endpoint("odd-one-out", "Return a simple odd-one-out puzzle and answer.", {}, async () => choose(oddOneOutSets))
+  endpoint("odd-one-out", "Return a simple odd-one-out puzzle and answer.", {}, async () => choose(oddOneOutSets)),
+  werewolfEndpoint("werewolf-create", "Create a private-token Werewolf game and return role assignments for the bot to DM privately.", {
+    players: { type: "string", required: true },
+    wolves: { type: "number", min: 1, max: 17 }
+  }, async (_req, _res, { input }) => {
+    if (input.players.length > 1200) throw createHttpError("Player list must be 1200 characters or fewer");
+    const names = input.players.split(",").map((name) => name.trim());
+    if (names.length < 6 || names.length > 20 || names.some((name) => !name || [...name].length > 32)) {
+      throw createHttpError("Provide 6 to 20 player names, each 1 to 32 characters long");
+    }
+    if (new Set(names.map((name) => name.toLocaleLowerCase())).size !== names.length) {
+      throw createHttpError("Player names must be unique");
+    }
+
+    const wolfCount = input.wolves ?? Math.max(1, Math.floor(names.length / 6));
+    if (!Number.isSafeInteger(wolfCount) || wolfCount < 1 || wolfCount > names.length - 2) {
+      throw createHttpError("Wolf count must leave at least two non-wolf players");
+    }
+
+    const roles = [
+      ...Array.from({ length: wolfCount }, () => "werewolf"),
+      "seer",
+      "doctor",
+      ...Array.from({ length: names.length - wolfCount - 2 }, () => "villager")
+    ];
+    for (let index = roles.length - 1; index > 0; index--) {
+      const swapIndex = randomInt(index + 1);
+      [roles[index], roles[swapIndex]] = [roles[swapIndex], roles[index]];
+    }
+
+    const assignments = names.map((name, index) => {
+      const token = randomBytes(32).toString("base64url");
+      return {
+        player: { name, role: roles[index], tokenDigest: tokenDigest(token), alive: true },
+        assignment: { name, role: roles[index], player_token: token }
+      };
+    });
+    const moderatorToken = randomBytes(32).toString("base64url");
+    const game = {
+      id: randomBytes(16).toString("base64url"),
+      moderatorDigest: tokenDigest(moderatorToken),
+      players: assignments.map(({ player }) => player),
+      phase: "night",
+      day: 1,
+      winner: null,
+      nightActions: new Map(),
+      votes: new Map(),
+      events: [],
+      updatedAt: Date.now()
+    };
+
+    if (werewolfGames.size >= WEREWOLF_MAX_GAMES) {
+      const oldest = [...werewolfGames.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0];
+      if (oldest) werewolfGames.delete(oldest[0]);
+    }
+    werewolfGames.set(game.id, game);
+    return {
+      game_id: game.id,
+      moderator_token: moderatorToken,
+      phase: game.phase,
+      day: game.day,
+      assignments: assignments.map(({ assignment }) => assignment),
+      state: werewolfState(game)
+    };
+  }),
+  werewolfEndpoint("werewolf-action", "Submit a Werewolf night action using the player's private token.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true },
+    action: { type: "string", required: true, enum: ["kill", "protect", "inspect", "skip"] },
+    target: { type: "string" }
+  }, async (_req, _res, { input }) => {
+    const game = findGame(input.game_id);
+    if (game.phase !== "night") throw createHttpError("Night actions are only accepted during the night phase", 409);
+    const player = requirePlayer(game, input.token);
+    if (!player.alive) throw createHttpError("Eliminated players cannot submit actions", 409);
+    if (input.action === "skip") {
+      if (!["werewolf", "seer", "doctor"].includes(player.role)) {
+        throw createHttpError("This role has no night action to skip", 403);
+      }
+      game.nightActions.set(player.name, { action: "skip" });
+      return { accepted: true, action: "skip" };
+    }
+
+    const requiredAction = {
+      werewolf: "kill",
+      doctor: "protect",
+      seer: "inspect"
+    }[player.role];
+    if (input.action !== requiredAction) {
+      throw createHttpError(`Role '${player.role}' cannot use action '${input.action}'`, 403);
+    }
+
+    const target = findPlayer(game, input.target || "");
+    if (!target || !target.alive) throw createHttpError("Target must be a living player in this game");
+    if (target.name === player.name && player.role === "seer") {
+      throw createHttpError("The seer cannot inspect themself");
+    }
+    if (player.role === "werewolf" && target.role === "werewolf") {
+      throw createHttpError("Werewolves cannot target another werewolf");
+    }
+
+    game.nightActions.set(player.name, { action: input.action, target: target.name });
+    if (player.role === "seer") {
+      return {
+        accepted: true,
+        investigation: {
+          target: target.name,
+          result: target.role === "werewolf" ? "werewolf" : "not-werewolf"
+        }
+      };
+    }
+    return { accepted: true, action: input.action, target: target.name };
+  }),
+  werewolfEndpoint("werewolf-vote", "Submit or update a living player's daytime elimination vote.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true },
+    target: { type: "string", required: true }
+  }, async (_req, _res, { input }) => {
+    const game = findGame(input.game_id);
+    if (game.phase !== "day") throw createHttpError("Votes are only accepted during the day phase", 409);
+    const player = requirePlayer(game, input.token);
+    if (!player.alive) throw createHttpError("Eliminated players cannot vote", 409);
+    if (input.target.toLocaleLowerCase() === "abstain") {
+      game.votes.set(player.name, null);
+      return { accepted: true, vote: "abstain" };
+    }
+    const target = findPlayer(game, input.target);
+    if (!target || !target.alive) throw createHttpError("Vote target must be a living player in this game");
+    game.votes.set(player.name, target.name);
+    return { accepted: true, vote: target.name };
+  }),
+  werewolfEndpoint("werewolf-advance", "Advance the Werewolf phase as the moderator and resolve night actions or votes.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true },
+    force: { type: "boolean" }
+  }, async (_req, _res, { input }) => {
+    const game = findGame(input.game_id);
+    requireModerator(game, input.token);
+    if (game.phase === "ended") throw createHttpError("This game has already ended", 409);
+    const force = input.force ?? false;
+
+    if (game.phase === "night") {
+      const requiredPlayers = game.players.filter((player) =>
+        player.alive && ["werewolf", "seer", "doctor"].includes(player.role)
+      );
+      const missing = requiredPlayers.filter((player) => !game.nightActions.has(player.name));
+      if (!force && missing.length > 0) {
+        throw createHttpError(`${missing.length} night action(s) are still pending`, 409);
+      }
+
+      const killCounts = new Map();
+      for (const player of game.players.filter((item) => item.alive && item.role === "werewolf")) {
+        const action = game.nightActions.get(player.name);
+        if (action?.action === "kill") {
+          killCounts.set(action.target, (killCounts.get(action.target) ?? 0) + 1);
+        }
+      }
+      const highestVoteCount = Math.max(0, ...killCounts.values());
+      const targets = [...killCounts].filter(([, count]) => count === highestVoteCount);
+      const selectedTarget = highestVoteCount > 0 && targets.length === 1 ? targets[0][0] : null;
+      const protectedPlayer = game.players.find((player) =>
+        player.alive &&
+        player.role === "doctor" &&
+        game.nightActions.get(player.name)?.action === "protect"
+      );
+      let eliminated = null;
+      if (selectedTarget && selectedTarget !== protectedPlayer?.name) {
+        const victim = findPlayer(game, selectedTarget);
+        if (victim?.alive) {
+          victim.alive = false;
+          eliminated = victim.name;
+        }
+      }
+      game.nightActions.clear();
+      addWerewolfEvent(game, { phase: "night", eliminated });
+      game.winner = checkWerewolfWinner(game);
+      game.phase = game.winner ? "ended" : "day";
+      return werewolfState(game);
+    }
+
+    const livingPlayers = game.players.filter((player) => player.alive);
+    const missingVotes = livingPlayers.filter((player) => !game.votes.has(player.name));
+    if (!force && missingVotes.length > 0) {
+      throw createHttpError(`${missingVotes.length} vote(s) are still pending`, 409);
+    }
+    const voteCounts = new Map();
+    for (const target of game.votes.values()) {
+      if (target) voteCounts.set(target, (voteCounts.get(target) ?? 0) + 1);
+    }
+    const highestVoteCount = Math.max(0, ...voteCounts.values());
+    const targets = [...voteCounts].filter(([, count]) => count === highestVoteCount);
+    const selectedTarget = highestVoteCount > 0 && targets.length === 1 ? targets[0][0] : null;
+    let eliminated = null;
+    if (selectedTarget) {
+      const victim = findPlayer(game, selectedTarget);
+      if (victim?.alive) {
+        victim.alive = false;
+        eliminated = victim.name;
+      }
+    }
+    game.votes.clear();
+    addWerewolfEvent(game, { phase: "day", eliminated });
+    game.winner = checkWerewolfWinner(game);
+    game.phase = game.winner ? "ended" : "night";
+    if (!game.winner) game.day++;
+    return werewolfState(game);
+  }),
+  werewolfEndpoint("werewolf-state", "Read public Werewolf game state without exposing secret roles.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true }
+  }, async (_req, _res, { input }) => {
+    const game = findGame(input.game_id);
+    if (!tokenMatches(input.token, game.moderatorDigest) && !playerForToken(game, input.token)) {
+      throw createHttpError("A valid game token is required", 401);
+    }
+    return werewolfState(game);
+  }),
+  werewolfEndpoint("werewolf-role", "Read the caller's own private Werewolf role.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true }
+  }, async (_req, _res, { input }) => {
+    const game = findGame(input.game_id);
+    const player = requirePlayer(game, input.token);
+    return {
+      player: player.name,
+      role: player.role,
+      team: player.role === "werewolf" ? "werewolves" : "villagers",
+      wolf_teammates: player.role === "werewolf"
+        ? game.players.filter((item) => item.role === "werewolf" && item.name !== player.name).map((item) => item.name)
+        : []
+    };
+  }),
+  werewolfEndpoint("werewolf-end", "End a Werewolf game early using the moderator token.", {
+    game_id: { type: "string", required: true },
+    token: { type: "string", required: true }
+  }, async (_req, _res, { input }) => {
+    const game = findGame(input.game_id);
+    requireModerator(game, input.token);
+    game.phase = "ended";
+    game.winner = null;
+    addWerewolfEvent(game, { phase: "ended", reason: "moderator" });
+    return werewolfState(game);
+  })
 ];

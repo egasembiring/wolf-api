@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { isIP } from "node:net";
 import { createHttpError } from "../shared/provider.js";
+import { downloadWithCobalt } from "../shared/cobalt.js";
 
 const endpoint = (name, description, params, execute) => ({
   name,
@@ -42,8 +43,24 @@ const morseDecodeMap = Object.fromEntries(
 const htmlEntities = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'" };
 const textUnits = ["seconds", "minutes", "hours", "days"];
 const timeFactors = { seconds: 1, minutes: 60, hours: 3600, days: 86400 };
+const audioSourceDomains = [
+  "youtube.com", "youtu.be", "tiktok.com", "vt.tiktok.com", "vm.tiktok.com",
+  "soundcloud.com", "facebook.com", "fb.watch", "x.com", "twitter.com",
+  "reddit.com", "redd.it", "vimeo.com", "twitch.tv", "pinterest.com", "pin.it"
+];
 
 export default [
+  endpoint("audio-convert", "Extract audio from a supported media URL as MP3, OGG, WAV, or Opus using your configured Cobalt instance.", {
+    url: { type: "string", required: true },
+    format: { type: "string", enum: ["mp3", "ogg", "wav", "opus"] }
+  }, async (_req, _res, { input, signal }) =>
+    downloadWithCobalt({
+      url: input.url,
+      domains: audioSourceDomains,
+      mode: "audio",
+      audioFormat: input.format ?? "mp3",
+      signal
+    })),
   endpoint("rot13", "Encode or decode text with the ROT13 letter substitution.", textParam, async (_req, _res, { input }) => ({
     result: text(input.text).replace(/[a-z]/gi, (character) => {
       const base = character <= "Z" ? 65 : 97;

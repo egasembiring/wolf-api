@@ -26,7 +26,7 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 231);
+  assert.equal(plugins.size, 239);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
@@ -37,6 +37,8 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(await resolvePluginRoute("anime", "waifu"));
   assert.ok(await resolvePluginRoute("anime", "hug"));
   assert.ok(await resolvePluginRoute("games", "coinflip"));
+  assert.ok(await resolvePluginRoute("games", "werewolf-create"));
+  assert.ok(await resolvePluginRoute("tools", "audio-convert"));
   assert.ok(await resolvePluginRoute("tools", "morse-encode"));
   assert.ok(await resolvePluginRoute("info", "prayer-times"));
   assert.ok(await resolvePluginRoute("search", "anime"));
@@ -47,8 +49,8 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 231);
-  assert.equal(registryBody.result.endpoints.games.length, 25);
+  assert.equal(registryBody.result.total, 239);
+  assert.equal(registryBody.result.endpoints.games.length, 32);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
   assert.equal(registryBody.result.endpoints.maker.length, 25);
@@ -60,6 +62,97 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const missingInput = await fetch(`${baseUrl}/downloader/capcut`);
   assert.equal(missingInput.status, 400);
+});
+
+test("Werewolf game enforces private roles, authorized actions, and phase resolution", async () => {
+  const post = async (route, payload) => {
+    const response = await fetch(`${baseUrl}/games/${route}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    return { response, body: await response.json() };
+  };
+  const { response: createResponse, body: createBody } = await post("werewolf-create", {
+    players: "Alice,Bob,Carol,Dan,Eve,Frank"
+  });
+  assert.equal(createResponse.status, 200);
+  const game = createBody.result;
+  assert.equal(game.assignments.length, 6);
+  assert.equal(game.state.phase, "night");
+  assert.ok(game.moderator_token);
+
+  const assignmentByRole = (role) => game.assignments.find((player) => player.role === role);
+  const wolf = assignmentByRole("werewolf");
+  const seer = assignmentByRole("seer");
+  const doctor = assignmentByRole("doctor");
+  const villagers = game.assignments.filter((player) => player.role === "villager");
+  assert.ok(wolf && seer && doctor && villagers.length >= 1);
+  assert.equal(new Set(game.assignments.map((player) => player.player_token)).size, 6);
+
+  const { body: publicBody } = await post("werewolf-state", {
+    game_id: game.game_id,
+    token: game.moderator_token
+  });
+  assert.equal(publicBody.result.players.length, 6);
+  assert.ok(publicBody.result.players.every((player) => !("role" in player)));
+  const { response: deniedState } = await post("werewolf-state", {
+    game_id: game.game_id,
+    token: "invalid-token"
+  });
+  assert.equal(deniedState.status, 401);
+
+  const { body: roleBody } = await post("werewolf-role", {
+    game_id: game.game_id,
+    token: wolf.player_token
+  });
+  assert.equal(roleBody.result.role, "werewolf");
+
+  const { response: prematureAdvance } = await post("werewolf-advance", {
+    game_id: game.game_id,
+    token: game.moderator_token
+  });
+  assert.equal(prematureAdvance.status, 409);
+
+  const nightActions = [
+    { token: wolf.player_token, action: "kill", target: villagers[0].name },
+    { token: seer.player_token, action: "inspect", target: wolf.name },
+    { token: doctor.player_token, action: "protect", target: seer.name }
+  ];
+  for (const action of nightActions) {
+    const { response: actionResponse } = await post("werewolf-action", {
+      game_id: game.game_id,
+      ...action
+    });
+    assert.equal(actionResponse.status, 200);
+  }
+
+  const { response: nightAdvanceResponse, body: nightAdvanceBody } = await post("werewolf-advance", {
+    game_id: game.game_id,
+    token: game.moderator_token
+  });
+  assert.equal(nightAdvanceResponse.status, 200);
+  assert.equal(nightAdvanceBody.result.phase, "day");
+  assert.equal(nightAdvanceBody.result.players.find((player) => player.name === villagers[0].name).alive, false);
+
+  const livingPlayers = game.assignments.filter((assignment) =>
+    nightAdvanceBody.result.players.find((player) => player.name === assignment.name)?.alive
+  );
+  for (const living of livingPlayers) {
+    const { response: voteResponse } = await post("werewolf-vote", {
+      game_id: game.game_id,
+      token: living.player_token,
+      target: wolf.name
+    });
+    assert.equal(voteResponse.status, 200);
+  }
+  const { response: dayAdvanceResponse, body: dayAdvanceBody } = await post("werewolf-advance", {
+    game_id: game.game_id,
+    token: game.moderator_token
+  });
+  assert.equal(dayAdvanceResponse.status, 200);
+  assert.equal(dayAdvanceBody.result.phase, "ended");
+  assert.equal(dayAdvanceBody.result.winner, "villagers");
 });
 
 test("catalog endpoints provide practical WhatsApp bot utilities and games", async () => {
@@ -236,6 +329,20 @@ test("platform download routes validate links and call only a configured Cobalt 
     );
     assert.equal(audioResponse.status, 200);
     assert.equal(requestBody.downloadMode, "audio");
+
+    const convertedAudioResponse = await fetch(`${baseUrl}/tools/audio-convert`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://youtu.be/abcdefghijk", format: "opus" })
+    });
+    const convertedAudioBody = await convertedAudioResponse.json();
+    assert.equal(convertedAudioResponse.status, 200);
+    assert.equal(convertedAudioBody.result.download_url, "https://cdn.example.com/video.mp4");
+    assert.equal(requestBody.downloadMode, "audio");
+    assert.equal(requestBody.audioFormat, "opus");
+
+    const unsupportedAudioUrl = await fetch(`${baseUrl}/tools/audio-convert?url=${encodeURIComponent("https://example.com/song.mp3")}`);
+    assert.equal(unsupportedAudioUrl.status, 400);
 
     const rejected = await fetch(
       `${baseUrl}/downloader/tiktok?url=${encodeURIComponent("https://example.com/video")}`
