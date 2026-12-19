@@ -169,9 +169,9 @@ kecuali di Vercel (`VERCEL=1`) yang memakai satu hop. Atur nilainya hanya sesuai
 topologi proxy deployment agar alamat IP dari header yang tidak tepercaya tidak
 bisa dipalsukan.
 
-API sekarang menyediakan **200 endpoint**. Seluruh route lama tetap tersedia;
-150 route tambahan mengutamakan fitur yang lazim dipakai bot WhatsApp: game,
-reaksi anime SFW, utilitas pesan, pencarian, serta lookup data publik.
+API sekarang menyediakan **231 endpoint**. Seluruh route lama tetap tersedia;
+route tambahan mengutamakan fitur yang lazim dipakai bot WhatsApp: downloader,
+maker, game, reaksi anime SFW, utilitas pesan, pencarian, dan lookup data publik.
 `GET /api/endpoints` mengembalikan katalog lengkap beserta method, deskripsi,
 parameter, dan kategori setiap route.
 
@@ -210,6 +210,8 @@ validasi parameter, timeout, dan cache yang disesuaikan dengan jenis datanya.
 
 | Kategori | Route baru |
 | :--- | :--- |
+| Downloader via Cobalt | `/downloader/tiktok`, `/downloader/tiktok-audio`, `/downloader/facebook`, `/downloader/twitter`, `/downloader/reddit`, `/downloader/soundcloud`, `/downloader/pinterest`, `/downloader/vimeo`, `/downloader/twitch`, `/downloader/youtube-audio`, `/downloader/youtube-video` |
+| Maker SVG | `/maker/text-card`, `/maker/quote-card`, `/maker/meme-card`, `/maker/logo-card`, `/maker/banner`, `/maker/welcome-card`, `/maker/goodbye-card`, `/maker/sticker-text-svg`, `/maker/profile-card`, `/maker/thumbnail-card`, `/maker/poll-card`, `/maker/event-card`, `/maker/birthday-card`, `/maker/announcement-card`, `/maker/status-card`, `/maker/music-card`, `/maker/code-card`, `/maker/link-card`, `/maker/scoreboard-card`, `/maker/group-rules-card` |
 | Anime SFW | `/anime/neko`, `/anime/shinobu`, `/anime/megumin`, `/anime/cuddle`, `/anime/cry`, `/anime/hug`, `/anime/awoo`, `/anime/kiss`, `/anime/lick`, `/anime/pat`, `/anime/smug`, `/anime/blush`, `/anime/smile`, `/anime/wave`, `/anime/highfive`, `/anime/handhold`, `/anime/nom`, `/anime/glomp`, `/anime/happy`, `/anime/wink`, `/anime/poke`, `/anime/dance` |
 | Games | `/games/coinflip`, `/games/dice`, `/games/rock-paper-scissors`, `/games/magic-8ball`, `/games/pick`, `/games/math-quiz`, `/games/number-quiz`, `/games/word-scramble`, `/games/word-guess`, `/games/riddle`, `/games/trivia`, `/games/capital-quiz`, `/games/true-false`, `/games/would-you-rather`, `/games/truth`, `/games/dare`, `/games/compliment`, `/games/fortune`, `/games/love-meter`, `/games/emoji-quiz`, `/games/color-guess`, `/games/team-split`, `/games/random-letter`, `/games/playing-card`, `/games/odd-one-out` |
 | Tools | `/tools/rot13`, `/tools/hex-encode`, `/tools/hex-decode`, `/tools/binary-encode`, `/tools/binary-decode`, `/tools/morse-encode`, `/tools/morse-decode`, `/tools/reverse`, `/tools/unique-lines`, `/tools/sort-lines`, `/tools/extract-links`, `/tools/extract-emails`, `/tools/extract-hashtags`, `/tools/extract-mentions`, `/tools/emoji-count`, `/tools/temperature`, `/tools/length-convert`, `/tools/weight-convert`, `/tools/volume-convert`, `/tools/time-convert`, `/tools/ip-check`, `/tools/markdown-escape`, `/tools/html-unescape`, `/tools/url-parse`, `/tools/random-string`, `/tools/shuffle-list`, `/tools/text-statistics`, `/tools/sanitize-filename`, `/tools/emoji-codepoint`, `/tools/codepoint-emoji`, `/tools/palindrome`, `/tools/vowel-count`, `/tools/initials`, `/tools/number-format`, `/tools/date-difference`, `/tools/word-frequency`, `/tools/character-frequency`, `/tools/line-number`, `/tools/bytes-format`, `/tools/percentage`, `/tools/base64url-encode`, `/tools/base64url-decode`, `/tools/markdown-strip` |
@@ -235,6 +237,21 @@ terjemahan dikirim ke provider MyMemory; jangan kirim teks pribadi atau sensitif
 Semua endpoint eksternal tunduk pada ketersediaan, rate limit, ketentuan provider,
 dan lisensi/atribusi masing-masing.
 
+Endpoint downloader baru memerlukan instance Cobalt yang Anda operasikan atau
+memiliki izin untuk gunakan. Hosted instances publik tidak dipakai secara
+default; tanpa konfigurasi endpoint mengembalikan `503`.
+
+```env
+COBALT_API_URL=https://your-own-cobalt-instance.example
+COBALT_API_KEY=optional-instance-api-key
+```
+
+URL sumber harus HTTPS dan cocok dengan platform route-nya. Endpoint
+`/maker/sticker-text-svg` menghasilkan SVG untuk diproses lebih lanjut, bukan
+WebP sticker siap-kirim; WhatsApp memerlukan konversi media WebP sesuai batas
+formatnya. Gunakan downloader hanya untuk media yang Anda miliki atau berhak
+mengunduh, dan jangan menghindari DRM, paywall, atau pembatasan akses platform.
+
 ### Referensi dan Sumber
 
 Fitur tambahan disesuaikan dengan pola plugin Wolf API dan referensi berikut.
@@ -255,6 +272,9 @@ repository yang tidak menyatakan lisensi.
 | [Wikimedia Commons API](https://commons.wikimedia.org/wiki/Commons:API), [Hipo Universities](https://github.com/Hipo/university-domains-list), dan [REST Countries](https://restcountries.com/) | Pencarian gambar berlisensi, universitas, dan data negara |
 | [Aladhan](https://aladhan.com/prayer-times-api), [Quran.com API](https://api-docs.quran.com/), [BMKG](https://data.bmkg.go.id/), [TheMealDB](https://www.themealdb.com/api.php), [DictionaryAPI](https://dictionaryapi.dev/), dan [Open-Meteo](https://open-meteo.com/en/docs) | Waktu salat, metadata Al-Qur'an, gempa, resep, definisi, cuaca, dan kualitas udara |
 | [MyMemory](https://mymemory.translated.net/doc/spec.php), [ipapi.co](https://ipapi.co/api/), [TimeAPI](https://timeapi.io/swagger/index.html), [Numbers API](http://numbersapi.com/), [RandomFox](https://randomfox.ca/), dan [random-d.uk](https://random-d.uk/api) | Terjemahan, lookup IP, waktu, fakta angka, dan media hewan |
+| [Cobalt API docs](https://github.com/imputnet/cobalt/blob/current/docs/api.md) | Downloader lintas platform via instance milik pengguna; hosted instance dipakai hanya dengan izin |
+| [`AlenVelocity/wa-sticker-formatter` (MIT)](https://github.com/AlenVelocity/wa-sticker-formatter) | Referensi persyaratan format sticker; tidak ditambahkan sebagai dependency |
+| [`Alinshan/Zoro` (MIT)](https://github.com/Alinshan/Zoro) dan [`phaticusthiccy/PrimonProto` (MIT)](https://github.com/phaticusthiccy/PrimonProto) | Referensi daftar perintah downloader, music, dan sticker yang umum di bot WhatsApp; kode tidak disalin |
 | [`sbyuxD/kuroneko-base-api`](https://github.com/sbyuxD/kuroneko-base-api) dan [`DanzzAraAra/kuroneko-base-api`](https://github.com/DanzzAraAra/kuroneko-base-api) | Referensi fitur/docs; tidak ada lisensi yang dinyatakan, jadi kodenya tidak disalin |
 | [`FantoX/Atlas-MD` (MIT)](https://github.com/FantoX/Atlas-MD) dan [`neoxr/neoxr-bot` (MIT)](https://github.com/neoxr/neoxr-bot) | Referensi kategori fitur game, tools, converter, pencarian, dan media bot; kode tidak disalin |
 

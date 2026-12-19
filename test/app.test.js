@@ -26,9 +26,13 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 200);
+  assert.equal(plugins.size, 231);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
+  assert.ok(await resolvePluginRoute("downloader", "tiktok"));
+  assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
   assert.ok(await resolvePluginRoute("maker", "brat"));
+  assert.ok(await resolvePluginRoute("maker", "sticker-text-svg"));
+  assert.ok(await resolvePluginRoute("maker", "meme-card"));
   assert.ok(await resolvePluginRoute("tools", "shorturl"));
   assert.ok(await resolvePluginRoute("anime", "waifu"));
   assert.ok(await resolvePluginRoute("anime", "hug"));
@@ -43,9 +47,11 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 200);
+  assert.equal(registryBody.result.total, 231);
   assert.equal(registryBody.result.endpoints.games.length, 25);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
+  assert.equal(registryBody.result.endpoints.downloader.length, 14);
+  assert.equal(registryBody.result.endpoints.maker.length, 25);
 
   const response = await fetch(`${baseUrl}/info/ping`);
   const body = await response.json();
@@ -157,6 +163,91 @@ test("local maker endpoints return safe image responses", async () => {
   const qrBody = await qrResponse.json();
   assert.equal(qrResponse.status, 200);
   assert.match(qrBody.result.image_url, /^https:\/\/api\.qrserver\.com\//);
+
+  const memeResponse = await fetch(
+    `${baseUrl}/maker/meme-card?top=${encodeURIComponent("<script>")}&bottom=hello`
+  );
+  const memeSvg = await memeResponse.text();
+  assert.equal(memeResponse.status, 200);
+  assert.match(memeResponse.headers.get("content-type"), /image\/svg\+xml/);
+  assert.match(memeSvg, /&lt;script&gt;/);
+  assert.doesNotMatch(memeSvg, /<script>/);
+
+  const stickerResponse = await fetch(
+    `${baseUrl}/maker/sticker-text-svg?text=${encodeURIComponent("Hello 👋")}`
+  );
+  const stickerSvg = await stickerResponse.text();
+  assert.equal(stickerResponse.status, 200);
+  assert.match(stickerSvg, /width="512" height="512"/);
+
+  const codeResponse = await fetch(
+    `${baseUrl}/maker/code-card?code=${encodeURIComponent("const x = 1\nconsole.log(x)")}&language=js`
+  );
+  const codeSvg = await codeResponse.text();
+  assert.equal(codeResponse.status, 200);
+  assert.match(codeSvg, /console\.log\(x\)/);
+});
+
+test("platform download routes validate links and call only a configured Cobalt instance", async () => {
+  const previousUrl = process.env.COBALT_API_URL;
+  const previousKey = process.env.COBALT_API_KEY;
+  const nativeFetch = globalThis.fetch;
+  delete process.env.COBALT_API_URL;
+  delete process.env.COBALT_API_KEY;
+
+  try {
+    const unconfigured = await fetch(
+      `${baseUrl}/downloader/tiktok?url=${encodeURIComponent("https://www.tiktok.com/@demo/video/123")}`
+    );
+    assert.equal(unconfigured.status, 503);
+
+    process.env.COBALT_API_URL = "https://cobalt.example";
+    process.env.COBALT_API_KEY = "test-api-key";
+    let requestBody;
+    let authorization;
+    globalThis.fetch = async (input, options) => {
+      const url = new URL(String(input));
+      if (url.hostname === "cobalt.example") {
+        requestBody = JSON.parse(options.body);
+        authorization = options.headers.Authorization;
+        return new Response(JSON.stringify({
+          status: "tunnel",
+          url: "https://cdn.example.com/video.mp4",
+          filename: "video.mp4"
+        }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return nativeFetch(input, options);
+    };
+
+    const response = await fetch(
+      `${baseUrl}/downloader/tiktok?url=${encodeURIComponent("https://www.tiktok.com/@demo/video/123")}`
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.result.download_url, "https://cdn.example.com/video.mp4");
+    assert.equal(requestBody.downloadMode, "auto");
+    assert.equal(authorization, "Api-Key test-api-key");
+
+    const audioResponse = await fetch(
+      `${baseUrl}/downloader/youtube-audio?url=${encodeURIComponent("https://youtu.be/abcdefghijk")}`
+    );
+    assert.equal(audioResponse.status, 200);
+    assert.equal(requestBody.downloadMode, "audio");
+
+    const rejected = await fetch(
+      `${baseUrl}/downloader/tiktok?url=${encodeURIComponent("https://example.com/video")}`
+    );
+    assert.equal(rejected.status, 400);
+  } finally {
+    globalThis.fetch = nativeFetch;
+    if (previousUrl === undefined) delete process.env.COBALT_API_URL;
+    else process.env.COBALT_API_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.COBALT_API_KEY;
+    else process.env.COBALT_API_KEY = previousKey;
+  }
 });
 
 test("local utility endpoints hash, encode text, and generate UUIDs", async () => {
