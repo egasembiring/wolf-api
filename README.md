@@ -169,13 +169,16 @@ kecuali di Vercel (`VERCEL=1`) yang memakai satu hop. Atur nilainya hanya sesuai
 topologi proxy deployment agar alamat IP dari header yang tidak tepercaya tidak
 bisa dipalsukan.
 
-API sekarang menyediakan **242 endpoint**. Seluruh route lama tetap tersedia;
+Katalog plugin menyediakan **242 endpoint fitur**. Seluruh route lama tetap tersedia;
 route tambahan mengutamakan fitur yang lazim dipakai bot WhatsApp: downloader,
 maker, game, reaksi anime SFW, utilitas pesan, pencarian, dan lookup data publik.
 `GET /api/endpoints` mengembalikan katalog lengkap beserta method, deskripsi,
-parameter, dan kategori setiap route. `GET /api/openapi.json` menghasilkan
-spesifikasi OpenAPI 3.1 dari registry live, yang dapat diimpor ke Postman atau
-Swagger UI; tautannya juga tersedia dari katalog web.
+parameter, dan kategori setiap route. Gunakan
+`GET /api/features/check?feature=audio%20convert` untuk mengecek kapabilitas
+tertentu dan menemukan route terkait; pencarian mencocokkan kata pada nama,
+kategori, path, dan deskripsi. `GET /api/openapi.json` menghasilkan spesifikasi
+OpenAPI 3.1 dari registry live, yang dapat diimpor ke Postman atau Swagger UI;
+tautannya juga tersedia dari katalog web.
 
 | Endpoint | Fungsi |
 | :--- | :--- |

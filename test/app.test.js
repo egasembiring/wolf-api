@@ -60,6 +60,21 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.equal(registryBody.result.endpoints.maker.length, 25);
   assert.ok(registryBody.result.endpoints.info.some(({ endpoint }) => endpoint === "/info/translate"));
 
+  const featureResponse = await fetch(`${baseUrl}/api/features/check?feature=audio%20convert`);
+  const featureBody = await featureResponse.json();
+  assert.equal(featureResponse.status, 200);
+  assert.equal(featureBody.result.available, true);
+  assert.ok(featureBody.result.matches.some(({ endpoint }) => endpoint === "/tools/audio-convert"));
+
+  const missingFeatureResponse = await fetch(`${baseUrl}/api/features/check?feature=not-a-real-feature`);
+  const missingFeatureBody = await missingFeatureResponse.json();
+  assert.equal(missingFeatureResponse.status, 200);
+  assert.equal(missingFeatureBody.result.available, false);
+  assert.equal(missingFeatureBody.result.matchCount, 0);
+
+  const invalidFeatureResponse = await fetch(`${baseUrl}/api/features/check`);
+  assert.equal(invalidFeatureResponse.status, 400);
+
   const openApiResponse = await fetch(`${baseUrl}/api/openapi.json`);
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);

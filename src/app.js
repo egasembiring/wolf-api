@@ -208,6 +208,55 @@ app.get("/api/endpoints", asyncHandler(async (req, res) => {
   });
 }));
 
+app.get("/api/features/check", asyncHandler(async (req, res) => {
+  await loadAllPlugins();
+  const { input, error } = extractAndValidateInput({
+    feature: {
+      type: "string",
+      required: true,
+      description: "Feature name or capability to search for"
+    }
+  }, req);
+  if (error) {
+    return sendError(res, error, 400);
+  }
+
+  const query = input.feature.trim();
+  if (query.length < 2 || query.length > 100) {
+    return sendError(res, "Parameter 'feature' harus terdiri dari 2 sampai 100 karakter", 400);
+  }
+
+  const tokens = query.toLocaleLowerCase("en-US").split(/\s+/);
+  const matches = [...plugins.entries()]
+    .map(([endpoint, plugin]) => ({
+      name: plugin.name,
+      category: plugin.category,
+      categories: plugin.categories,
+      endpoint,
+      method: plugin.method,
+      description: plugin.description,
+      params: plugin.params
+    }))
+    .filter((plugin) => {
+      const searchableText = [
+        plugin.name,
+        plugin.category,
+        plugin.endpoint,
+        plugin.description
+      ].join(" ").toLocaleLowerCase("en-US");
+      return tokens.every((token) => searchableText.includes(token));
+    })
+    .sort((a, b) => a.endpoint.localeCompare(b.endpoint));
+
+  return sendSuccess(res, {
+    query,
+    available: matches.length > 0,
+    matchCount: matches.length,
+    catalogTotal: plugins.size,
+    matches
+  });
+}));
+
 app.get("/api/openapi.json", asyncHandler(async (_req, res) => {
   await loadAllPlugins();
   const sortedEntries = [...plugins.entries()].sort((a, b) => a[0].localeCompare(b[0]));
