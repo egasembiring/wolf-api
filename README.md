@@ -59,22 +59,56 @@ rest-api/
 │   │   │   ├── instagram.js
 │   │   │   └── youtube.js
 │   │   ├── info/
+│   │   │   ├── catfact.js
+│   │   │   ├── country.js
+│   │   │   ├── dog.js
+│   │   │   ├── exchange.js
 │   │   │   ├── gempa.js
+│   │   │   ├── holidays.js
+│   │   │   ├── iss.js
+│   │   │   ├── joke.js
 │   │   │   ├── ping.js
+│   │   │   ├── quote.js
+│   │   │   ├── sunrise.js
 │   │   │   └── weather.js
 │   │   ├── maker/
-│   │   │   └── brat.js
+│   │   │   ├── badge.js
+│   │   │   ├── brat.js
+│   │   │   ├── gradient.js
+│   │   │   ├── placeholder.js
+│   │   │   └── qrcode.js
 │   │   ├── search/
+│   │   │   ├── github.js
+│   │   │   ├── openlibrary.js
+│   │   │   ├── pokemon.js
 │   │   │   ├── pinterest.js
+│   │   │   ├── quotes.js
 │   │   │   ├── soundcloud.js
+│   │   │   ├── wikipedia.js
 │   │   │   └── ytsearch.js
+│   │   ├── shared/
+│   │   │   └── provider.js
 │   │   └── tools/
 │   │       ├── base64.js
+│   │       ├── calculator.js
+│   │       ├── color.js
+│   │       ├── email-check.js
 │   │       ├── hash.js
+│   │       ├── html-escape.js
+│   │       ├── json-format.js
+│   │       ├── json-minify.js
+│   │       ├── password.js
+│   │       ├── random-number.js
 │   │       ├── shorturl.js
+│   │       ├── slugify.js
 │   │       ├── tempmail.js
+│   │       ├── text-transform.js
+│   │       ├── timestamp.js
+│   │       ├── url-decode.js
+│   │       ├── url-encode.js
 │   │       ├── uuid.js
-│   │       └── web2apk.js
+│   │       ├── web2apk.js
+│   │       └── word-count.js
 │   ├── app.js               # Express application & dynamic route dispatcher
 │   └── function.js          # Core engine (Loader, Watcher, Cache, Validator, Response)
 ├── .gitignore
@@ -135,21 +169,39 @@ kecuali di Vercel (`VERCEL=1`) yang memakai satu hop. Atur nilainya hanya sesuai
 topologi proxy deployment agar alamat IP dari header yang tidak tepercaya tidak
 bisa dipalsukan.
 
-Endpoint tambahan: `GET /maker/brat?text=hello` menghasilkan SVG secara lokal,
-sedangkan `GET /tools/shorturl?url=https%3A%2F%2Fexample.com` memakai layanan
-TinyURL eksternal.
-
-Endpoint baru lainnya:
+API sekarang menyediakan **50 endpoint**: seluruh endpoint lama tetap tersedia,
+ditambah endpoint baru berikut.
 
 | Endpoint | Fungsi |
 | :--- | :--- |
-| `POST /tools/hash` | SHA-256/SHA-512 untuk teks, maksimum 64 KiB |
-| `POST /tools/base64` | Encode/decode Base64 untuk teks UTF-8 |
-| `GET /tools/uuid?count=3` | Membuat hingga 20 UUID v4 |
-| `GET /info/weather?latitude=-6.2&longitude=106.8` | Cuaca terkini dari Open-Meteo |
-| `GET /anime/waifu` | URL gambar anime SFW acak dari Waifu.pics |
+| `/tools/url-encode`, `/tools/url-decode` | Encode/decode komponen URL |
+| `/tools/html-escape` | Escape karakter khusus HTML |
+| `/tools/json-format`, `/tools/json-minify` | Validasi dan format/minify JSON |
+| `/tools/slugify` | Ubah teks menjadi slug URL |
+| `/tools/word-count` | Hitung kata, karakter, baris, dan byte UTF-8 |
+| `/tools/text-transform` | Uppercase, lowercase, title case, atau reverse |
+| `/tools/random-number` | Integer acak kriptografis dalam rentang |
+| `/tools/password` | Password acak dengan huruf, angka, dan simbol |
+| `/tools/color` | Konversi hex ke RGB |
+| `/tools/timestamp` | Konversi Unix timestamp ke ISO 8601 |
+| `/tools/email-check` | Validasi sintaks email (bukan verifikasi inbox) |
+| `/tools/calculator` | Operasi aritmetika aman tanpa `eval` |
+| `/tools/hash`, `/tools/base64`, `/tools/uuid` | Hash, Base64, dan UUID v4 |
+| `/maker/placeholder`, `/maker/gradient`, `/maker/badge` | Buat SVG lokal dengan input tervalidasi |
+| `/maker/qrcode` | Buat URL gambar QR melalui goQR |
+| `/info/catfact`, `/info/dog` | Fakta kucing dan gambar anjing acak |
+| `/info/country`, `/info/holidays` | Metadata negara dan hari libur publik |
+| `/info/exchange` | Kurs mata uang terbaru |
+| `/info/iss`, `/info/sunrise` | Posisi ISS dan waktu matahari terbit/terbenam |
+| `/info/joke`, `/info/quote` | JokeAPI safe-mode dan quote acak |
+| `/info/weather` | Cuaca terkini dari Open-Meteo |
+| `/anime/waifu` | URL gambar anime SFW acak |
+| `/search/github`, `/search/wikipedia` | Cari repository publik dan artikel Wikipedia |
+| `/search/openlibrary`, `/search/quotes`, `/search/pokemon` | Cari buku, quotes, dan data Pokémon |
+| `/maker/brat`, `/tools/shorturl` | SVG Brat lokal dan short link TinyURL |
 
-Contoh body untuk endpoint POST:
+Endpoint teks mendukung POST untuk menghindari memasukkan input panjang ke query
+URL. Contoh body:
 
 ```json
 { "text": "hello", "algorithm": "sha256" }
@@ -159,10 +211,11 @@ Contoh body untuk endpoint POST:
 { "text": "hello", "action": "encode" }
 ```
 
-Data cuaca menyertakan atribusi Open-Meteo sesuai lisensi CC BY 4.0. Open-Meteo
-Free API ditujukan untuk penggunaan non-komersial; periksa ketentuan penyedia
+Data cuaca menyertakan atribusi Open-Meteo sesuai lisensi CC BY 4.0. Free API
+Open-Meteo ditujukan untuk penggunaan non-komersial; periksa ketentuan penyedia
 sebelum memakai endpoint ini secara komersial. Endpoint hash hanya untuk
-checksum/integritas data, bukan penyimpanan kata sandi.
+checksum/integritas data, bukan penyimpanan kata sandi. Semua endpoint eksternal
+tunduk pada ketersediaan, rate limit, dan ketentuan provider masing-masing.
 
 ### Referensi dan Sumber
 
@@ -176,6 +229,10 @@ repository yang tidak menyatakan lisensi.
 | [Waifu.pics API](https://waifu.pics/docs) | Penyedia gambar SFW untuk `/anime/waifu` |
 | [Open-Meteo API docs](https://open-meteo.com/en/docs) dan [lisensinya](https://open-meteo.com/en/licence) | Data cuaca untuk `/info/weather`; atribusi disertakan di respons |
 | [Node.js Crypto API](https://nodejs.org/api/crypto.html) | Implementasi hash dan UUID tanpa dependency tambahan |
+| [Cat Facts](https://catfact.ninja/), [Dog CEO](https://dog.ceo/dog-api/), dan [Nager.Date](https://github.com/nager/Nager.Date) | Fakta, gambar, metadata negara, dan hari libur |
+| [Open ER-API](https://open.er-api.com/), [Where the ISS at?](https://docs.wheretheiss.at/w/developer), dan [Sunrise-Sunset.org](https://sunrise-sunset.org/api) | Kurs, lokasi ISS, dan waktu matahari; sumber dikembalikan dalam respons |
+| [JokeAPI](https://jokeapi.dev/v2/), [DummyJSON](https://dummyjson.com/docs/quotes), dan [goQR](https://goqr.me/api/doc/create-qr-code/) | Joke safe-mode, quote, dan URL gambar QR |
+| [GitHub REST API](https://docs.github.com/en/rest/search/search), [Wikipedia API](https://www.mediawiki.org/wiki/API:Search), [Open Library](https://openlibrary.org/dev/docs/api/search), dan [PokéAPI](https://pokeapi.co/docs/v2) | Endpoint pencarian/data |
 | [`sbyuxD/kuroneko-base-api`](https://github.com/sbyuxD/kuroneko-base-api) dan [`DanzzAraAra/kuroneko-base-api`](https://github.com/DanzzAraAra/kuroneko-base-api) | Referensi fitur/docs; tidak ada lisensi yang dinyatakan, jadi kodenya tidak disalin |
 
 📝 Format Penulisan Plugin (Endpoint)

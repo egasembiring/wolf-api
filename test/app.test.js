@@ -24,7 +24,7 @@ after(async () => {
 });
 
 test("legacy plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 18);
+  assert.equal(plugins.size, 50);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("maker", "brat"));
   assert.ok(await resolvePluginRoute("tools", "shorturl"));
@@ -41,6 +41,67 @@ test("legacy plugin routes are loaded and still execute", async () => {
 
   const missingInput = await fetch(`${baseUrl}/downloader/capcut`);
   assert.equal(missingInput.status, 400);
+});
+
+test("the added local tool endpoints validate and transform input", async () => {
+  const cases = [
+    ["/tools/url-encode?text=hello%20world", 200, (body) =>
+      assert.equal(body.result.encoded, "hello%20world")],
+    ["/tools/url-decode?text=hello%20world", 200, (body) =>
+      assert.equal(body.result.decoded, "hello world")],
+    ["/tools/html-escape?text=%3Cb%3E", 200, (body) =>
+      assert.equal(body.result.escaped, "&lt;b&gt;")],
+    ["/tools/json-format?text=%7B%22a%22%3A1%7D", 200, (body) =>
+      assert.match(body.result.formatted, /\n  "a": 1\n/)],
+    ["/tools/json-minify?text=%7B%20%22a%22%3A%201%20%7D", 200, (body) =>
+      assert.equal(body.result.minified, '{"a":1}')],
+    ["/tools/slugify?text=Caf%C3%A9%20au%20lait", 200, (body) =>
+      assert.equal(body.result.slug, "cafe-au-lait")],
+    ["/tools/word-count?text=hello%20world", 200, (body) =>
+      assert.equal(body.result.words, 2)],
+    ["/tools/text-transform?text=hello%20world&action=title", 200, (body) =>
+      assert.equal(body.result.result, "Hello World")],
+    ["/tools/random-number?min=2&max=2", 200, (body) =>
+      assert.equal(body.result.number, 2)],
+    ["/tools/password?length=16", 200, (body) =>
+      assert.equal(body.result.password.length, 16)],
+    ["/tools/color?hex=%23abc", 200, (body) =>
+      assert.equal(body.result.hex, "#AABBCC")],
+    ["/tools/timestamp?value=0&unit=seconds", 200, (body) =>
+      assert.equal(body.result.iso, "1970-01-01T00:00:00.000Z")],
+    ["/tools/email-check?email=not-an-email", 200, (body) =>
+      assert.equal(body.result.valid_syntax, false)],
+    ["/tools/calculator?left=8&right=2&operation=divide", 200, (body) =>
+      assert.equal(body.result.result, 4)]
+  ];
+
+  for (const [path, expectedStatus, verify] of cases) {
+    const response = await fetch(`${baseUrl}${path}`);
+    const body = await response.json();
+    assert.equal(response.status, expectedStatus, path);
+    verify(body);
+  }
+});
+
+test("local maker endpoints return safe image responses", async () => {
+  for (const path of [
+    "/maker/placeholder?text=hello&width=320&height=200",
+    "/maker/gradient?from=ff0000&to=0000ff",
+    "/maker/badge?label=build&value=passing"
+  ]) {
+    const response = await fetch(`${baseUrl}${path}`);
+    const svg = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /image\/svg\+xml/);
+    assert.match(svg, /<svg/);
+  }
+
+  const qrUrl = new URL(`${baseUrl}/maker/qrcode`);
+  qrUrl.searchParams.set("text", "https://example.com");
+  const qrResponse = await fetch(qrUrl);
+  const qrBody = await qrResponse.json();
+  assert.equal(qrResponse.status, 200);
+  assert.match(qrBody.result.image_url, /^https:\/\/api\.qrserver\.com\//);
 });
 
 test("local utility endpoints hash, encode text, and generate UUIDs", async () => {
@@ -72,7 +133,7 @@ test("local utility endpoints hash, encode text, and generate UUIDs", async () =
   ));
 });
 
-test("weather and anime integrations validate and normalize provider data", async () => {
+test("public provider integrations validate and normalize provider data", async () => {
   const nativeFetch = globalThis.fetch;
   globalThis.fetch = async (input, options) => {
     const url = new URL(String(input));
@@ -103,6 +164,147 @@ test("weather and anime integrations validate and normalize provider data", asyn
         headers: { "Content-Type": "application/json" }
       });
     }
+    if (url.hostname === "catfact.ninja") {
+      return new Response(JSON.stringify({ fact: "Cats nap.", length: 10 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "dog.ceo") {
+      return new Response(JSON.stringify({
+        status: "success",
+        message: "https://images.dog.ceo/breeds/example.jpg"
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "nagerholidays.com" && url.pathname.includes("/Countries/")) {
+      return new Response(JSON.stringify({ countryCode: "ID", name: "Indonesia" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "nagerholidays.com") {
+      return new Response(JSON.stringify([{ date: "2026-01-01", name: "New Year" }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "open.er-api.com") {
+      return new Response(JSON.stringify({
+        result: "success",
+        rates: { IDR: 16000 },
+        time_last_update_utc: "Fri, 19 Dec 2026 00:00:01 +0000"
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "api.wheretheiss.at") {
+      return new Response(JSON.stringify({
+        latitude: 10,
+        longitude: 20,
+        altitude: 420,
+        velocity: 27000,
+        visibility: "daylight",
+        timestamp: 1
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "api.sunrise-sunset.org") {
+      return new Response(JSON.stringify({
+        status: "OK",
+        results: { sunrise: "2026-12-19T05:00:00+00:00", sunset: "2026-12-19T18:00:00+00:00" }
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "v2.jokeapi.dev") {
+      return new Response(JSON.stringify({
+        error: false,
+        category: "Misc",
+        joke: "A harmless joke."
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "dummyjson.com" && url.pathname.endsWith("/random")) {
+      return new Response(JSON.stringify({ quote: "Keep it simple.", author: "Test" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "dummyjson.com") {
+      return new Response(JSON.stringify({
+        total: 1,
+        quotes: [{ quote: "Keep it simple.", author: "Test" }]
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "api.github.com") {
+      return new Response(JSON.stringify({
+        total_count: 1,
+        items: [{
+          full_name: "octocat/hello",
+          description: "Test repository",
+          html_url: "https://github.com/octocat/hello",
+          stargazers_count: 1,
+          language: "JavaScript"
+        }]
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "en.wikipedia.org") {
+      return new Response(JSON.stringify({
+        query: {
+          searchinfo: { totalhits: 1 },
+          search: [{ title: "Node.js", snippet: "Runtime &amp; JavaScript", pageid: 1 }]
+        }
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "openlibrary.org") {
+      return new Response(JSON.stringify({
+        numFound: 1,
+        docs: [{
+          key: "/works/OL1W",
+          title: "Example Book",
+          author_name: ["Example Author"],
+          first_publish_year: 2000,
+          edition_count: 1
+        }]
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "pokeapi.co") {
+      return new Response(JSON.stringify({
+        id: 25,
+        name: "pikachu",
+        height: 4,
+        weight: 60,
+        base_experience: 112,
+        sprites: { front_default: "https://example.com/pikachu.png" },
+        types: [{ type: { name: "electric" } }],
+        abilities: [{ ability: { name: "static" } }],
+        stats: [{ stat: { name: "speed" }, base_stat: 90 }]
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     return nativeFetch(input, options);
   };
 
@@ -116,10 +318,45 @@ test("weather and anime integrations validate and normalize provider data", asyn
     assert.equal(weatherBody.result.current.temperature_2m, 30.1);
     assert.equal(weatherBody.result.attribution.name, "Open-Meteo");
 
-    const animeResponse = await nativeFetch(`${baseUrl}/anime/waifu`);
-    const animeBody = await animeResponse.json();
-    assert.equal(animeResponse.status, 200);
-    assert.equal(animeBody.result.image_url, "https://i.waifu.pics/example.webp");
+    const cases = [
+      ["/anime/waifu", (body) =>
+        assert.equal(body.result.image_url, "https://i.waifu.pics/example.webp")],
+      ["/info/catfact", (body) =>
+        assert.equal(body.result.fact, "Cats nap.")],
+      ["/info/dog", (body) =>
+        assert.equal(body.result.image_url, "https://images.dog.ceo/breeds/example.jpg")],
+      ["/info/country?code=ID", (body) =>
+        assert.equal(body.result.country.name, "Indonesia")],
+      ["/info/holidays?country=ID&year=2026", (body) =>
+        assert.equal(body.result.total, 1)],
+      ["/info/exchange?base=USD&target=IDR", (body) =>
+        assert.equal(body.result.rate, 16000)],
+      ["/info/iss", (body) =>
+        assert.equal(body.result.latitude, 10)],
+      ["/info/sunrise?latitude=-6.2&longitude=106.8", (body) =>
+        assert.equal(body.result.times.sunrise, "2026-12-19T05:00:00+00:00")],
+      ["/info/joke", (body) =>
+        assert.equal(body.result.safe_mode, true)],
+      ["/info/quote", (body) =>
+        assert.equal(body.result.author, "Test")],
+      ["/search/github?q=node", (body) =>
+        assert.equal(body.result.items[0].name, "octocat/hello")],
+      ["/search/wikipedia?q=node", (body) =>
+        assert.equal(body.result.results[0].snippet, "Runtime & JavaScript")],
+      ["/search/openlibrary?q=example", (body) =>
+        assert.equal(body.result.books[0].title, "Example Book")],
+      ["/search/quotes?q=simple", (body) =>
+        assert.equal(body.result.quotes[0].quote, "Keep it simple.")],
+      ["/search/pokemon?name=pikachu", (body) =>
+        assert.equal(body.result.types[0], "electric")]
+    ];
+
+    for (const [path, verify] of cases) {
+      const response = await nativeFetch(`${baseUrl}${path}`);
+      const body = await response.json();
+      assert.equal(response.status, 200, path);
+      verify(body);
+    }
   } finally {
     globalThis.fetch = nativeFetch;
   }

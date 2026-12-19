@@ -1,0 +1,41 @@
+import { safeFetch } from "../../function.js";
+
+export const createHttpError = (message, statusCode = 400) =>
+  Object.assign(new Error(message), { statusCode });
+
+export const fetchJson = async (
+  url,
+  { signal, timeoutMs = 10_000, headers = {}, source = "Provider" } = {}
+) => {
+  const response = await safeFetch(
+    url,
+    {
+      signal,
+      redirect: "error",
+      headers: { Accept: "application/json", ...headers }
+    },
+    timeoutMs
+  );
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw createHttpError(`${source} did not find the requested resource`, 404);
+    }
+    if (response.status === 429) {
+      throw createHttpError(`${source} is rate-limited`, 503);
+    }
+    throw createHttpError(`${source} is unavailable`, 502);
+  }
+
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw createHttpError(`${source} returned an invalid response`, 502);
+  }
+};
+
+export const isValidIsoDate = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
