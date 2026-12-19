@@ -12,10 +12,33 @@ const endpoint = (name, description, params, execute) => ({
   execute
 });
 const textParam = { text: { type: "string", required: true } };
+const mathematicalStyles = {
+  bold: { upper: 0x1d400, lower: 0x1d41a, digits: 0x1d7ce },
+  italic: { upper: 0x1d434, lower: 0x1d44e },
+  "bold-italic": { upper: 0x1d468, lower: 0x1d482 },
+  sans: { upper: 0x1d5a0, lower: 0x1d5ba, digits: 0x1d7e2 },
+  "sans-bold": { upper: 0x1d5d4, lower: 0x1d5ee, digits: 0x1d7ec },
+  monospace: { upper: 0x1d670, lower: 0x1d68a, digits: 0x1d7f6 }
+};
 const text = (value, max = 10_000) => {
   if (value.length > max) throw createHttpError(`Text must be ${max} characters or fewer`);
   return value;
 };
+const styleText = (value, style) => [...value].map((character) => {
+  const codePoint = character.codePointAt(0);
+  const ranges = mathematicalStyles[style];
+  if (codePoint >= 65 && codePoint <= 90) {
+    return String.fromCodePoint(ranges.upper + codePoint - 65);
+  }
+  if (codePoint >= 97 && codePoint <= 122) {
+    if (style === "italic" && character === "h") return "\u210e";
+    return String.fromCodePoint(ranges.lower + codePoint - 97);
+  }
+  if (ranges.digits && codePoint >= 48 && codePoint <= 57) {
+    return String.fromCodePoint(ranges.digits + codePoint - 48);
+  }
+  return character;
+}).join("");
 const unitParam = (units) => ({
   value: { type: "number", required: true },
   from: { type: "string", required: true, enum: Object.keys(units) },
@@ -90,6 +113,14 @@ export default [
       numbered: lines.map((line, index) => `${index + 1}. ${line}`).join("\n")
     }[input.style];
     return { style: input.style, formatted };
+  }),
+  endpoint("text-style", "Convert Latin letters and supported digits into Unicode styles for WhatsApp messages.", {
+    text: { type: "string", required: true },
+    style: { type: "string", required: true, enum: Object.keys(mathematicalStyles) }
+  }, async (_req, _res, { input }) => {
+    const source = text(input.text, 2000);
+    if (!source.trim()) throw createHttpError("Text cannot be empty");
+    return { style: input.style, formatted: styleText(source, input.style) };
   }),
   endpoint("whatsapp-contact", "Normalize a phone number and build a WhatsApp click-to-chat URL plus a conventional phone JID.", {
     phone: { type: "string", required: true },

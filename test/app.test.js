@@ -27,7 +27,7 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 255);
+  assert.equal(plugins.size, 257);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
@@ -54,12 +54,14 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(await resolvePluginRoute("tools", "whatsapp-contact"));
   assert.ok(await resolvePluginRoute("tools", "whatsapp-format"));
   assert.ok(await resolvePluginRoute("tools", "whatsapp-vcard"));
+  assert.ok(await resolvePluginRoute("tools", "text-style"));
   assert.ok(await resolvePluginRoute("tools", "morse-encode"));
   assert.ok(await resolvePluginRoute("info", "prayer-times"));
   assert.ok(await resolvePluginRoute("info", "quran-surah"));
   assert.ok(await resolvePluginRoute("info", "translate"));
   assert.ok(await resolvePluginRoute("search", "anime"));
   assert.ok(await resolvePluginRoute("search", "tv-shows"));
+  assert.ok(await resolvePluginRoute("search", "film-finder"));
   assert.ok(await resolvePluginRoute("info", "weather"));
   assert.ok(await resolvePluginRoute("tools", "hash"));
   assert.ok(await resolvePluginRoute("tools", "base64"));
@@ -67,7 +69,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 255);
+  assert.equal(registryBody.result.total, 257);
   assert.equal(registryBody.result.endpoints.games.length, 41);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
@@ -93,7 +95,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);
   assert.equal(openApi.openapi, "3.1.0");
-  assert.equal(Object.keys(openApi.paths).length, 267);
+  assert.equal(Object.keys(openApi.paths).length, 269);
   assert.ok(openApi.paths["/api/auth/register"].post);
   assert.deepEqual(openApi.paths["/api/auth/change-password"].post.security, [{ SessionCookie: [] }]);
   assert.deepEqual(openApi.paths["/api/keys"].post.security, [{ SessionCookie: [] }]);
@@ -114,6 +116,11 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
     openApi.paths["/tools/audio-convert"].post.requestBody.content["application/json"].schema.properties.format.enum,
     ["mp3", "ogg", "wav", "opus"]
   );
+  assert.deepEqual(
+    openApi.paths["/tools/text-style"].get.parameters.find(({ name }) => name === "style").schema.enum,
+    ["bold", "italic", "bold-italic", "sans", "sans-bold", "monospace"]
+  );
+  assert.ok(openApi.paths["/search/film-finder"].get.parameters.some(({ name }) => name === "q"));
   assert.ok(openApi.paths["/tools/tts"].get.parameters.some((parameter) =>
     parameter.name === "voice" && parameter.schema.default === "en-US"
   ));
@@ -511,6 +518,12 @@ test("the added local tool endpoints validate and transform input", async () => 
       assert.equal(body.result.words, 2)],
     ["/tools/text-transform?text=hello%20world&action=title", 200, (body) =>
       assert.equal(body.result.result, "Hello World")],
+    ["/tools/text-style?text=Hello%20123%21&style=bold", 200, (body) =>
+      assert.equal(body.result.formatted, String.fromCodePoint(
+        0x1d407, 0x1d41e, 0x1d425, 0x1d425, 0x1d428, 32, 0x1d7cf, 0x1d7d0, 0x1d7d1, 33
+      ))],
+    ["/tools/text-style?text=hi&style=italic", 200, (body) =>
+      assert.equal(body.result.formatted, String.fromCodePoint(0x210e, 0x1d456))],
     ["/tools/random-number?min=2&max=2", 200, (body) =>
       assert.equal(body.result.number, 2)],
     ["/tools/password?length=16", 200, (body) =>
@@ -531,6 +544,9 @@ test("the added local tool endpoints validate and transform input", async () => 
     assert.equal(response.status, expectedStatus, path);
     verify(body);
   }
+
+  const invalidStyle = await fetch(`${baseUrl}/tools/text-style?text=hello&style=unknown`);
+  assert.equal(invalidStyle.status, 400);
 });
 
 test("local maker endpoints return safe image responses", async () => {
@@ -696,8 +712,18 @@ test("local utility endpoints hash, encode text, and generate UUIDs", async () =
 test("public provider integrations validate and normalize provider data", async () => {
   const nativeFetch = globalThis.fetch;
   let translationPair;
+  let filmFinderPayload;
   globalThis.fetch = async (input, options) => {
     const url = new URL(String(input));
+    if (url.hostname === "filmfinder.ai") {
+      filmFinderPayload = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        recommendations: [{ title: "Arrival", reason: "Thoughtful science fiction." }]
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     if (url.hostname === "api.mymemory.translated.net") {
       translationPair = url.searchParams.get("langpair");
       return new Response(JSON.stringify({
@@ -1042,6 +1068,10 @@ test("public provider integrations validate and normalize provider data", async 
         assert.equal(body.result.results[0].summary, "A test & example.");
         assert.equal(body.result.source, "TVMaze");
       }],
+      ["/search/film-finder?q=movies%20like%20Arrival", (body) => {
+        assert.equal(body.result.recommendations.recommendations[0].title, "Arrival");
+        assert.equal(body.result.source, "FilmFinder");
+      }],
       ["/games/song-quiz?query=indonesia", (body) => {
         assert.ok(body.result.choices.includes(body.result.answer.title));
         assert.match(body.result.preview_url, /^https:\/\/audio-ssl\.itunes\.apple\.com\//);
@@ -1056,6 +1086,10 @@ test("public provider integrations validate and normalize provider data", async 
       verify(body);
     }
     assert.equal(translationPair, "en|id");
+    assert.equal(filmFinderPayload.query, "movies like Arrival");
+    assert.match(filmFinderPayload.sessionId, /^[0-9a-f]{32}$/);
+    const invalidFilmQuery = await nativeFetch(`${baseUrl}/search/film-finder?q=${"x".repeat(161)}`);
+    assert.equal(invalidFilmQuery.status, 400);
     const oversizedTranslation = await nativeFetch(
       `${baseUrl}/info/translate?text=${"a".repeat(501)}&from=en&to=id`
     );

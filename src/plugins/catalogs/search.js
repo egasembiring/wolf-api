@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createHttpError, fetchJson } from "../shared/provider.js";
 
 const endpoint = (name, description, params, execute, options = {}) => ({
@@ -58,6 +59,29 @@ const stripMarkup = (value) => String(value ?? "")
   .slice(0, 2000);
 
 export default [
+  endpoint("film-finder", "Get natural-language movie recommendations from the public FilmFinder service.", {
+    q: { type: "string", required: true }
+  }, async (_req, _res, { input, signal }) => {
+    const query = input.q.trim();
+    if (!query || query.length > 160) throw createHttpError("Search query must be 1 to 160 characters");
+    const recommendations = await fetchJson("https://filmfinder.ai/api/main", {
+      signal,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Referer: "https://filmfinder.ai/"
+      },
+      body: JSON.stringify({
+        query,
+        sessionId: randomBytes(16).toString("hex")
+      }),
+      source: "FilmFinder"
+    });
+    if (!recommendations || typeof recommendations !== "object") {
+      throw createHttpError("FilmFinder returned invalid recommendations", 502);
+    }
+    return { query, recommendations, source: "FilmFinder" };
+  }, { cache: 300 }),
   endpoint("tv-shows", "Search TV series by title using the public TVMaze catalog.", searchParam, async (_req, _res, { input, signal }) => {
     const query = input.q.trim();
     if (!query || query.length > 100) throw createHttpError("Search query must be 1 to 100 characters");
