@@ -1,7 +1,19 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { createHttpError } from "../shared/provider.js";
+import { createHttpError, fetchJson } from "../shared/provider.js";
 
 const choose = (items) => items[randomInt(items.length)];
+const shuffle = (items) => {
+  const shuffled = [...items];
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const swapIndex = randomInt(index + 1);
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+  return shuffled;
+};
+const quizChoices = (answer, pool) => shuffle([
+  answer,
+  ...shuffle([...new Set(pool.filter((item) => item !== answer))]).slice(0, 3)
+]);
 const endpoint = (name, description, params, execute) => ({
   name,
   category: "games",
@@ -105,6 +117,24 @@ const capitals = [
   { country: "Canada", capital: "Ottawa" },
   { country: "Kenya", capital: "Nairobi" },
   { country: "Brazil", capital: "Brasília" }
+];
+const flagQuestions = [
+  { country: "Indonesia", flag: "🇮🇩" }, { country: "Japan", flag: "🇯🇵" },
+  { country: "South Korea", flag: "🇰🇷" }, { country: "India", flag: "🇮🇳" },
+  { country: "Egypt", flag: "🇪🇬" }, { country: "Brazil", flag: "🇧🇷" },
+  { country: "Canada", flag: "🇨🇦" }, { country: "Kenya", flag: "🇰🇪" },
+  { country: "France", flag: "🇫🇷" }, { country: "Australia", flag: "🇦🇺" },
+  { country: "Turkey", flag: "🇹🇷" }, { country: "Mexico", flag: "🇲🇽" },
+  { country: "Nigeria", flag: "🇳🇬" }, { country: "Thailand", flag: "🇹🇭" }
+];
+const elements = [
+  { name: "Hydrogen", symbol: "H" }, { name: "Oxygen", symbol: "O" },
+  { name: "Carbon", symbol: "C" }, { name: "Iron", symbol: "Fe" },
+  { name: "Gold", symbol: "Au" }, { name: "Silver", symbol: "Ag" },
+  { name: "Sodium", symbol: "Na" }, { name: "Potassium", symbol: "K" },
+  { name: "Copper", symbol: "Cu" }, { name: "Helium", symbol: "He" },
+  { name: "Mercury", symbol: "Hg" }, { name: "Calcium", symbol: "Ca" },
+  { name: "Nitrogen", symbol: "N" }, { name: "Chlorine", symbol: "Cl" }
 ];
 const emojiPuzzles = [
   { clue: "🌧️ + 🌈", answer: "Rainbow" },
@@ -229,6 +259,56 @@ export default [
   endpoint("capital-quiz", "Return a country-capital quiz question and answer.", {}, async () => {
     const item = choose(capitals);
     return { question: `What is the capital of ${item.country}?`, answer: item.capital };
+  }),
+  endpoint("flag-quiz", "Create a multiple-choice country flag quiz.", {}, async () => {
+    const item = choose(flagQuestions);
+    return {
+      question: "Which country does this flag represent?",
+      flag: item.flag,
+      choices: quizChoices(item.country, flagQuestions.map(({ country }) => country)),
+      answer: item.country
+    };
+  }),
+  endpoint("chemistry-quiz", "Create a multiple-choice periodic-table symbol quiz.", {}, async () => {
+    const item = choose(elements);
+    return {
+      question: `Which element has the chemical symbol ${item.symbol}?`,
+      choices: quizChoices(item.name, elements.map(({ name }) => name)),
+      answer: item.name
+    };
+  }),
+  endpoint("song-quiz", "Create a music guessing round with an official Apple Music preview URL.", {
+    query: { type: "string", required: true }
+  }, async (_req, _res, { input, signal }) => {
+    const query = input.query.trim();
+    if (!query || query.length > 100) throw createHttpError("Query must be 1 to 100 characters");
+    const url = new URL("https://itunes.apple.com/search");
+    url.searchParams.set("term", query);
+    url.searchParams.set("entity", "song");
+    url.searchParams.set("limit", "25");
+    const data = await fetchJson(url, { signal, source: "Apple iTunes" });
+    if (!Array.isArray(data.results)) throw createHttpError("Apple iTunes returned invalid search results", 502);
+    const tracks = data.results.filter((track) => {
+      if (!track.trackName || !track.artistName || typeof track.previewUrl !== "string") return false;
+      try {
+        const preview = new URL(track.previewUrl);
+        return preview.protocol === "https:" && preview.hostname === "audio-ssl.itunes.apple.com";
+      } catch {
+        return false;
+      }
+    });
+    if (tracks.length < 2) throw createHttpError("No matching tracks with previews were found", 404);
+
+    const track = choose(tracks);
+    const choices = quizChoices(track.trackName, tracks.map(({ trackName }) => trackName));
+    if (choices.length < 2) throw createHttpError("Not enough distinct tracks were found", 404);
+    return {
+      question: "Play the preview and guess the track title.",
+      preview_url: track.previewUrl,
+      choices,
+      answer: { title: track.trackName, artist: track.artistName },
+      source: "Apple iTunes"
+    };
   }),
   endpoint("true-false", "Create a simple true-or-false science or geography question.", {}, async () => {
     const item = choose([

@@ -27,7 +27,7 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 246);
+  assert.equal(plugins.size, 249);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
@@ -39,6 +39,9 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(await resolvePluginRoute("anime", "waifu"));
   assert.ok(await resolvePluginRoute("anime", "hug"));
   assert.ok(await resolvePluginRoute("games", "coinflip"));
+  assert.ok(await resolvePluginRoute("games", "flag-quiz"));
+  assert.ok(await resolvePluginRoute("games", "chemistry-quiz"));
+  assert.ok(await resolvePluginRoute("games", "song-quiz"));
   assert.ok(await resolvePluginRoute("games", "werewolf-create"));
   assert.ok(await resolvePluginRoute("tools", "audio-convert"));
   assert.ok(await resolvePluginRoute("tools", "tts"));
@@ -58,8 +61,8 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 246);
-  assert.equal(registryBody.result.endpoints.games.length, 32);
+  assert.equal(registryBody.result.total, 249);
+  assert.equal(registryBody.result.endpoints.games.length, 35);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
   assert.equal(registryBody.result.endpoints.maker.length, 26);
@@ -84,7 +87,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);
   assert.equal(openApi.openapi, "3.1.0");
-  assert.equal(Object.keys(openApi.paths).length, 258);
+  assert.equal(Object.keys(openApi.paths).length, 261);
   assert.ok(openApi.paths["/api/auth/register"].post);
   assert.deepEqual(openApi.paths["/api/auth/change-password"].post.security, [{ SessionCookie: [] }]);
   assert.deepEqual(openApi.paths["/api/keys"].post.security, [{ SessionCookie: [] }]);
@@ -343,6 +346,15 @@ test("catalog endpoints provide practical WhatsApp bot utilities and games", asy
     }],
     ["/games/rock-paper-scissors?choice=rock", (body) =>
       assert.ok(["win", "lose", "draw"].includes(body.result.result))],
+    ["/games/flag-quiz", (body) => {
+      assert.equal(body.result.choices.length, 4);
+      assert.ok(body.result.choices.includes(body.result.answer));
+      assert.ok(body.result.flag);
+    }],
+    ["/games/chemistry-quiz", (body) => {
+      assert.equal(body.result.choices.length, 4);
+      assert.ok(body.result.choices.includes(body.result.answer));
+    }],
     ["/tools/temperature?value=32&from=f&to=c", (body) =>
       assert.equal(body.result.value, 0)],
     ["/tools/length-convert?value=1&from=km&to=m", (body) =>
@@ -685,6 +697,20 @@ test("public provider integrations validate and normalize provider data", async 
         headers: { "Content-Type": "application/json" }
       });
     }
+    if (url.hostname === "itunes.apple.com") {
+      return new Response(JSON.stringify({
+        resultCount: 4,
+        results: [
+          { trackName: "Track One", artistName: "Artist A", previewUrl: "https://audio-ssl.itunes.apple.com/one.mp3" },
+          { trackName: "Track Two", artistName: "Artist B", previewUrl: "https://audio-ssl.itunes.apple.com/two.mp3" },
+          { trackName: "Track Three", artistName: "Artist C", previewUrl: "https://audio-ssl.itunes.apple.com/three.mp3" },
+          { trackName: "Track Four", artistName: "Artist D", previewUrl: "https://audio-ssl.itunes.apple.com/four.mp3" }
+        ]
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     if (url.hostname === "api.jikan.moe") {
       return new Response(JSON.stringify({
         data: [{
@@ -913,6 +939,11 @@ test("public provider integrations validate and normalize provider data", async 
         assert.equal(body.result.results[0].title, "Example Series");
         assert.equal(body.result.results[0].summary, "A test & example.");
         assert.equal(body.result.source, "TVMaze");
+      }],
+      ["/games/song-quiz?query=indonesia", (body) => {
+        assert.ok(body.result.choices.includes(body.result.answer.title));
+        assert.match(body.result.preview_url, /^https:\/\/audio-ssl\.itunes\.apple\.com\//);
+        assert.equal(body.result.source, "Apple iTunes");
       }]
     ];
 
