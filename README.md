@@ -169,7 +169,7 @@ kecuali di Vercel (`VERCEL=1`) yang memakai satu hop. Atur nilainya hanya sesuai
 topologi proxy deployment agar alamat IP dari header yang tidak tepercaya tidak
 bisa dipalsukan.
 
-API sekarang menyediakan **1.051 endpoint**. Seluruh route lama tetap tersedia;
+API sekarang menyediakan **239 endpoint**. Seluruh route lama tetap tersedia;
 route tambahan mengutamakan fitur yang lazim dipakai bot WhatsApp: downloader,
 maker, game, reaksi anime SFW, utilitas pesan, pencarian, dan lookup data publik.
 `GET /api/endpoints` mengembalikan katalog lengkap beserta method, deskripsi,
@@ -200,7 +200,7 @@ parameter, dan kategori setiap route.
 | `/info/joke`, `/info/quote` | JokeAPI safe-mode dan quote acak |
 | `/info/weather` | Cuaca terkini dari Open-Meteo |
 | `/info/translate` | Terjemahkan teks dengan pasangan bahasa pilihan |
-| `/info/translate-en-to-id` | Shortcut terjemahan Inggris ke Indonesia; tersedia 812 pasangan bahasa |
+| `/info/translate` | Terjemahkan teks dengan kode bahasa sumber dan tujuan |
 | `/anime/waifu` | URL gambar anime SFW acak |
 | `/search/github`, `/search/wikipedia` | Cari repository publik dan artikel Wikipedia |
 | `/search/openlibrary`, `/search/quotes`, `/search/pokemon` | Cari buku, quotes, dan data Pokémon |
@@ -231,12 +231,6 @@ URL. Contoh body:
 ```json
 { "text": "hello", "action": "encode" }
 ```
-
-Selain `/info/translate` yang menerima kode bahasa dinamis, tersedia 812
-shortcut terarah dari 29 bahasa yang umum dipakai, misalnya
-`POST /info/translate-id-to-en` dengan body `{"text":"Selamat pagi"}`.
-Shortcut tetap meneruskan teks ke MyMemory dan dibatasi maksimum 500 karakter;
-jangan kirim pesan pribadi atau data sensitif.
 
 Ekstrak audio dari URL platform yang didukung dengan `/tools/audio-convert`:
 
