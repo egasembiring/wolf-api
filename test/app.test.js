@@ -27,7 +27,7 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 244);
+  assert.equal(plugins.size, 246);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
@@ -47,8 +47,10 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(await resolvePluginRoute("tools", "whatsapp-vcard"));
   assert.ok(await resolvePluginRoute("tools", "morse-encode"));
   assert.ok(await resolvePluginRoute("info", "prayer-times"));
+  assert.ok(await resolvePluginRoute("info", "quran-surah"));
   assert.ok(await resolvePluginRoute("info", "translate"));
   assert.ok(await resolvePluginRoute("search", "anime"));
+  assert.ok(await resolvePluginRoute("search", "tv-shows"));
   assert.ok(await resolvePluginRoute("info", "weather"));
   assert.ok(await resolvePluginRoute("tools", "hash"));
   assert.ok(await resolvePluginRoute("tools", "base64"));
@@ -56,7 +58,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 244);
+  assert.equal(registryBody.result.total, 246);
   assert.equal(registryBody.result.endpoints.games.length, 32);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
@@ -82,7 +84,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);
   assert.equal(openApi.openapi, "3.1.0");
-  assert.equal(Object.keys(openApi.paths).length, 256);
+  assert.equal(Object.keys(openApi.paths).length, 258);
   assert.ok(openApi.paths["/api/auth/register"].post);
   assert.deepEqual(openApi.paths["/api/auth/change-password"].post.security, [{ SessionCookie: [] }]);
   assert.deepEqual(openApi.paths["/api/keys"].post.security, [{ SessionCookie: [] }]);
@@ -102,6 +104,10 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(openApi.paths["/tools/tts"].get.parameters.some((parameter) =>
     parameter.name === "voice" && parameter.schema.default === "en-US"
   ));
+  assert.deepEqual(
+    openApi.paths["/info/quran-surah"].get.parameters.find((parameter) => parameter.name === "edition").schema.enum,
+    ["id.indonesian", "id.jalalayn", "en.sahih"]
+  );
   assert.ok(openApi.paths["/tools/whatsapp-contact"].get.parameters.some((parameter) =>
     parameter.name === "phone" && parameter.required
   ));
@@ -628,6 +634,57 @@ test("public provider integrations validate and normalize provider data", async 
         headers: { "Content-Type": "application/json" }
       });
     }
+    if (url.hostname === "api.alquran.cloud") {
+      return new Response(JSON.stringify({
+        code: 200,
+        data: [
+          {
+            number: 1,
+            name: "الفاتحة",
+            englishName: "Al-Faatiha",
+            englishNameTranslation: "The Opening",
+            revelationType: "Meccan",
+            numberOfAyahs: 2,
+            ayahs: [
+              { numberInSurah: 1, text: "بِسْمِ اللَّهِ" },
+              { numberInSurah: 2, text: "الْحَمْدُ لِلَّهِ" }
+            ]
+          },
+          {
+            edition: { identifier: "id.jalalayn" },
+            ayahs: [
+              { numberInSurah: 1, text: "Dengan nama Allah." },
+              { numberInSurah: 2, text: "Segala puji bagi Allah." }
+            ]
+          }
+        ]
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "api.tvmaze.com") {
+      return new Response(JSON.stringify([{
+        score: 0.9,
+        show: {
+          id: 42,
+          name: "Example Series",
+          type: "Scripted",
+          language: "English",
+          genres: ["Drama"],
+          status: "Ended",
+          premiered: "2020-01-01",
+          rating: { average: 8.5 },
+          image: { medium: "https://example.com/series.jpg" },
+          officialSite: "https://example.com/series",
+          url: "https://www.tvmaze.com/shows/42/example-series",
+          summary: "<p>A <b>test</b> &amp; example.</p>"
+        }
+      }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     if (url.hostname === "api.jikan.moe") {
       return new Response(JSON.stringify({
         data: [{
@@ -809,6 +866,12 @@ test("public provider integrations validate and normalize provider data", async 
         assert.equal(body.result.timezone, "Asia/Jakarta");
         assert.equal(body.result.timings.Fajr, "04:10");
       }],
+      ["/info/quran-surah?chapter=1&edition=id.jalalayn", (body) => {
+        assert.equal(body.result.chapter.name, "Al-Faatiha");
+        assert.equal(body.result.edition, "id.jalalayn");
+        assert.equal(body.result.ayahs[1].arabic, "الْحَمْدُ لِلَّهِ");
+        assert.equal(body.result.ayahs[1].text, "Segala puji bagi Allah.");
+      }],
       ["/info/translate?text=Hello%20world&from=en&to=id", (body) => {
         assert.equal(body.result.translated_text, "Halo dunia");
         assert.equal(body.result.from, "en");
@@ -845,6 +908,11 @@ test("public provider integrations validate and normalize provider data", async 
       ["/search/anime?q=cowboy", (body) => {
         assert.equal(body.result.results[0].title, "Cowboy Bebop");
         assert.equal(body.result.source, "Jikan");
+      }],
+      ["/search/tv-shows?q=example", (body) => {
+        assert.equal(body.result.results[0].title, "Example Series");
+        assert.equal(body.result.results[0].summary, "A test & example.");
+        assert.equal(body.result.source, "TVMaze");
       }]
     ];
 

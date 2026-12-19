@@ -49,8 +49,37 @@ const datamuseSearch = (name, description, relation) => endpoint(name, descripti
   }), { signal, source: "Datamuse" });
   return { word, results: data.map(({ word: result, score, tags }) => ({ word: result, score, tags })), source: "Datamuse" };
 }, { cache: 3600 });
+const stripMarkup = (value) => String(value ?? "")
+  .replace(/<[^>]*>/g, " ")
+  .replace(/&nbsp;/gi, " ")
+  .replace(/&amp;/gi, "&")
+  .replace(/\s+/g, " ")
+  .trim()
+  .slice(0, 2000);
 
 export default [
+  endpoint("tv-shows", "Search TV series by title using the public TVMaze catalog.", searchParam, async (_req, _res, { input, signal }) => {
+    const query = input.q.trim();
+    if (!query || query.length > 100) throw createHttpError("Search query must be 1 to 100 characters");
+    const data = await fetchJson(queryUrl("https://api.tvmaze.com/search/shows", {
+      q: query
+    }), { signal, source: "TVMaze" });
+    if (!Array.isArray(data)) throw createHttpError("TVMaze returned invalid search results", 502);
+    const results = data.slice(0, input.limit ?? 5).map(({ score, show }) => ({
+      id: show?.id,
+      title: show?.name,
+      type: show?.type,
+      language: show?.language,
+      genres: show?.genres ?? [],
+      status: show?.status,
+      premiered: show?.premiered,
+      rating: show?.rating?.average ?? null,
+      image_url: show?.image?.medium ?? null,
+      official_url: show?.officialSite || show?.url,
+      summary: stripMarkup(show?.summary)
+    })).filter((show) => show.id && show.title);
+    return { query, total: results.length, results, source: "TVMaze" };
+  }, { cache: 300 }),
   endpoint("anime", "Search anime titles through the read-only Jikan API.", searchParam, jikanSearch("anime")),
   endpoint("manga", "Search manga titles through the read-only Jikan API.", searchParam, jikanSearch("manga")),
   endpoint("characters", "Search anime and manga characters through Jikan.", searchParam, jikanSearch("characters")),

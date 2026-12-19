@@ -73,6 +73,46 @@ export default [
     if (!data.chapter) throw createHttpError("Quran provider returned invalid chapter data", 502);
     return { chapter: data.chapter, source: "Quran.com" };
   }, { cache: 86_400 }),
+  endpoint("quran-surah", "Get a full Quran surah in Arabic with an Indonesian translation or tafsir edition.", {
+    chapter: { type: "number", required: true, min: 1, max: 114 },
+    edition: {
+      type: "string",
+      default: "id.indonesian",
+      enum: ["id.indonesian", "id.jalalayn", "en.sahih"]
+    }
+  }, async (_req, _res, { input, signal }) => {
+    const url = `https://api.alquran.cloud/v1/surah/${input.chapter}/editions/quran-uthmani,${encodeURIComponent(input.edition)}`;
+    const response = await fetchJson(url, { signal, source: "Al Quran Cloud" });
+    if (response.code !== 200 || !Array.isArray(response.data) || response.data.length !== 2) {
+      throw createHttpError("Quran provider returned invalid chapter data", 502);
+    }
+    const [arabic, edition] = response.data;
+    if (
+      !Array.isArray(arabic?.ayahs) ||
+      !Array.isArray(edition?.ayahs) ||
+      arabic.ayahs.length === 0 ||
+      arabic.ayahs.length !== edition.ayahs.length
+    ) {
+      throw createHttpError("Quran provider returned invalid chapter data", 502);
+    }
+    return {
+      chapter: {
+        number: arabic.number,
+        name_arabic: arabic.name,
+        name: arabic.englishName,
+        translation: arabic.englishNameTranslation,
+        revelation_type: arabic.revelationType,
+        verse_count: arabic.numberOfAyahs
+      },
+      edition: edition.edition?.identifier ?? input.edition,
+      ayahs: arabic.ayahs.map((ayah, index) => ({
+        verse: ayah.numberInSurah,
+        arabic: ayah.text,
+        text: edition.ayahs[index].text
+      })),
+      source: "Al Quran Cloud"
+    };
+  }, { cache: 86_400 }),
   endpoint("quran-random", "Get a random Quran verse from Quran.com.", {}, async (_req, _res, { signal }) => {
     const data = await fetchJson("https://api.quran.com/api/v4/verses/random?language=en&fields=text_uthmani", {
       signal, source: "Quran.com"
