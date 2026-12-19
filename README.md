@@ -41,7 +41,11 @@ rest-api/
 ├── api/
 │   └── index.js             # Entry point untuk Vercel Serverless
 ├── public/
-│   └── index.html           # Single Page UI & Interactive Tester
+│   ├── index.html           # Katalog publik & interactive tester
+│   ├── dashboard.html       # Console akun dan API key
+│   ├── dashboard.css
+│   ├── dashboard.js
+│   └── fallback.css         # Layout lokal jika CDN Tailwind tidak tersedia
 ├── src/
 │   ├── media/
 │   │   └── ZEPH.jpg         # Asset logo & thumbnail OpenGraph
@@ -49,6 +53,9 @@ rest-api/
 │   │   ├── async-handler.js # Forward error dari handler async Express
 │   │   ├── error-handler.js # Format respons error terpusat
 │   │   └── rate-limit.js    # Upstash REST + fallback limiter memori
+│   ├── services/
+│   │   ├── auth.js          # Akun, sesi, API key dan kuota
+│   │   └── auth-store.js    # Upstash REST + fallback memori development
 │   ├── plugins/             # Direktori semua endpoint API
 │   │   ├── anime/
 │   │   │   └── waifu.js
@@ -161,6 +168,9 @@ UPSTASH_REDIS_REST_TOKEN=your-token
 RATE_LIMIT_MAX_REQUESTS=60
 RATE_LIMIT_WINDOW_MS=60000
 RATE_LIMIT_BAN_MS=60000
+API_FREE_MONTHLY_QUOTA=10000
+REQUIRE_API_KEY=false
+AUTH_REDIS_PREFIX=wolf:auth
 ```
 
 Jika Redis gagal atau timeout, request tetap dilindungi limiter memori lokal.
@@ -177,8 +187,37 @@ parameter, dan kategori setiap route. Gunakan
 `GET /api/features/check?feature=audio%20convert` untuk mengecek kapabilitas
 tertentu dan menemukan route terkait; pencarian mencocokkan kata pada nama,
 kategori, path, dan deskripsi. `GET /api/openapi.json` menghasilkan spesifikasi
-OpenAPI 3.1 dari registry live, yang dapat diimpor ke Postman atau Swagger UI;
-tautannya juga tersedia dari katalog web.
+OpenAPI 3.1 mencakup 242 route plugin serta route sistem/akun, dan dapat diimpor
+ke Postman atau Swagger UI; tautannya juga tersedia dari katalog web.
+
+### Akun Developer dan API Key
+
+Console akun tersedia di `/dashboard.html`. Akun memakai password minimum 12
+karakter, sesi cookie `HttpOnly` selama 7 hari, serta maksimal 10 API key per
+akun. Secret API key hanya dikembalikan saat dibuat, sedangkan penyimpanan hanya
+menyimpan hash-nya. Gunakan header `x-api-key` atau `Authorization: Bearer
+<api-key>` pada request fitur untuk mencatat pemakaian dan memakai kuota akun
+Free bulanan (default 10.000 request).
+
+| Endpoint | Fungsi |
+| :--- | :--- |
+| `POST /api/auth/register` | Buat akun dengan `email` dan `password` |
+| `POST /api/auth/login` | Masuk dan menerima sesi cookie aman |
+| `POST /api/auth/logout`, `GET /api/auth/me` | Akhiri sesi atau lihat profil akun |
+| `GET /api/plans` | Lihat batas kuota, jumlah key, dan status billing |
+| `GET /api/keys`, `POST /api/keys` | Daftar metadata key atau buat key baru |
+| `DELETE /api/keys/:id` | Cabut key tanpa memengaruhi key lain |
+| `GET /api/usage` | Lihat hitungan bulan ini per akun dan per key |
+
+Auth menggunakan Upstash Redis REST yang sama dengan limiter (`UPSTASH_REDIS_REST_URL`
+dan `UPSTASH_REDIS_REST_TOKEN`). Di development tanpa Redis, penyimpanan akun
+menggunakan memori proses dan akan hilang saat restart; di production/Vercel,
+endpoint akun gagal dengan `503` sampai Redis dikonfigurasi. Untuk mewajibkan
+key pada seluruh route fitur, set `REQUIRE_API_KEY=true`; default `false`
+mempertahankan akses publik yang sudah ada. Saat key tidak diwajibkan, request
+tanpa key tidak dihitung ke kuota. Pembayaran, upgrade paket, verifikasi email,
+dan reset password belum diaktifkan; `/api/plans` menyatakan status tersebut
+secara eksplisit.
 
 | Endpoint | Fungsi |
 | :--- | :--- |

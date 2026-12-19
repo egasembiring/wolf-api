@@ -74,6 +74,33 @@ test("Upstash REST limiter executes an atomic Redis command", async () => {
   }
 });
 
+test("rate limit namespaces keep authentication attempts separate from API traffic", async () => {
+  let command;
+  const service = await startServer(
+    createRateLimiter({
+      maxRequests: 3,
+      redisUrl: "https://redis.example",
+      redisToken: "test-token",
+      keyNamespace: "wolf:auth-ratelimit",
+      fetcher: async (_url, options) => {
+        command = JSON.parse(options.body);
+        return new Response(JSON.stringify({ result: [1, 1, 2] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+    })
+  );
+
+  try {
+    assert.equal((await fetch(service.url)).status, 200);
+    assert.match(command[3], /^wolf:auth-ratelimit:/);
+    assert.match(command[4], /^wolf:auth-ratelimit:/);
+  } finally {
+    await service.close();
+  }
+});
+
 test("Redis failure falls back to the in-memory limiter", async () => {
   const service = await startServer(
     createRateLimiter({

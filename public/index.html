@@ -24,6 +24,7 @@
 
   <script>
     if (window.tailwind) {
+      document.documentElement.classList.add("tailwind-ready");
       tailwind.config = {
         theme: {
           extend: {
@@ -245,6 +246,7 @@
     .json-boolean { color: #B45309; font-weight: 700; }
     .json-null { color: #8C8173; font-style: italic; }
   </style>
+  <link rel="stylesheet" href="/fallback.css" />
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased selection:bg-accent-clay selection:text-white">
 
@@ -344,6 +346,7 @@
       <button type="button" onclick="smoothNavigate('home')" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Beranda</button>
       <button type="button" onclick="smoothNavigate('docs')" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Katalog API</button>
       <button type="button" onclick="smoothNavigate('guides')" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Panduan Bot</button>
+      <a href="/dashboard.html" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Akun & API keys</a>
       <a href="/api/openapi.json" target="_blank" rel="noopener noreferrer" class="rounded-xl px-4 py-2 text-xs font-bold text-accent-clay hover:bg-orange-50 transition-colors">OpenAPI 3.1</a>
       <a href="https://github.com/sbyuxD/wolf-api" target="_blank" rel="noopener noreferrer" class="rounded-xl px-4 py-2 text-xs font-bold text-cream-body hover:bg-cream-100 hover:text-cream-title transition-colors">Source code</a>
     </nav>
@@ -792,15 +795,25 @@ COBALT_API_KEY=optional-api-key</code></pre>
     }
 
     const notify = (icon, title) => {
-      Swal.fire({
-        icon,
-        title,
-        position: "center",
-        showConfirmButton: false,
-        timer: 1400,
-        customClass: { popup: "custom-swal-center" },
-        iconColor: icon === "success" ? "#059669" : "#C05C2B"
-      });
+      if (window.Swal) {
+        Swal.fire({
+          icon,
+          title,
+          position: "center",
+          showConfirmButton: false,
+          timer: 1400,
+          customClass: { popup: "custom-swal-center" },
+          iconColor: icon === "success" ? "#059669" : "#C05C2B"
+        });
+        return;
+      }
+
+      const toast = document.createElement("div");
+      toast.className = "toast-fallback";
+      toast.setAttribute("role", "status");
+      toast.textContent = title;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 2200);
     };
 
     const formatCodeHighlight = (data) => {

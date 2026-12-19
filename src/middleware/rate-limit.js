@@ -97,6 +97,10 @@ export const createRateLimiter = (options = {}) => {
     1500,
     "redisTimeoutMs"
   );
+  const keyNamespace = options.keyNamespace ?? "wolf:ratelimit";
+  if (!/^[A-Za-z0-9:_-]{1,60}$/.test(keyNamespace)) {
+    throw new Error("keyNamespace must contain only letters, numbers, :, _ or -");
+  }
   const memory = new Map();
   let lastCleanupAt = 0;
   let lastRedisWarningAt = Number.NEGATIVE_INFINITY;
@@ -168,8 +172,8 @@ export const createRateLimiter = (options = {}) => {
   const checkRedis = async (clientKey, currentTime) => {
     const windowStart = Math.floor(currentTime / windowMs) * windowMs;
     const windowTtl = Math.max(1, windowStart + windowMs - currentTime);
-    const counterKey = `wolf:ratelimit:{${clientKey}}:${windowStart}`;
-    const banKey = `wolf:ratelimit:{${clientKey}}:ban`;
+    const counterKey = `${keyNamespace}:{${clientKey}}:${windowStart}`;
+    const banKey = `${keyNamespace}:{${clientKey}}:ban`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), redisTimeoutMs);
 

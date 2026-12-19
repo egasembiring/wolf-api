@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { loadAllPlugins, plugins, resolvePluginRoute } from "../src/function.js";
@@ -79,7 +80,11 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);
   assert.equal(openApi.openapi, "3.1.0");
-  assert.equal(Object.keys(openApi.paths).length, 242);
+  assert.equal(Object.keys(openApi.paths).length, 253);
+  assert.ok(openApi.paths["/api/auth/register"].post);
+  assert.deepEqual(openApi.paths["/api/keys"].post.security, [{ SessionCookie: [] }]);
+  assert.deepEqual(openApi.paths["/tools/base64"].get.security, [{ ApiKeyHeader: [] }, {}]);
+  assert.equal(openApi.components.securitySchemes.ApiKeyHeader.name, "x-api-key");
   assert.deepEqual(
     openApi.paths["/games/werewolf-create"].post.requestBody.content["application/json"].schema.required,
     ["players"]
@@ -106,6 +111,90 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const missingInput = await fetch(`${baseUrl}/downloader/capcut`);
   assert.equal(missingInput.status, 400);
+
+  const plansResponse = await fetch(`${baseUrl}/api/plans`);
+  const plansBody = await plansResponse.json();
+  assert.equal(plansResponse.status, 200);
+  assert.equal(plansBody.result.plans[0].id, "free");
+  assert.equal(plansBody.result.plans[0].billingEnabled, false);
+});
+
+test("user accounts create private API keys, meter usage, and revoke keys", async () => {
+  const email = `wolf-${randomUUID()}@example.com`;
+  const password = "Strong-password-123";
+  const postJson = (route, payload, headers = {}) => fetch(`${baseUrl}${route}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(payload)
+  });
+
+  const registration = await postJson("/api/auth/register", { email, password });
+  assert.equal(registration.status, 201);
+  const cookie = registration.headers.get("set-cookie").split(";")[0];
+  const registrationBody = await registration.json();
+  assert.equal(registrationBody.result.user.email, email);
+  assert.equal("password" in registrationBody.result.user, false);
+
+  const meResponse = await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie } });
+  assert.equal((await meResponse.json()).result.user.id, registrationBody.result.user.id);
+
+  const duplicateRegistration = await postJson("/api/auth/register", { email, password });
+  assert.equal(duplicateRegistration.status, 409);
+
+  const invalidLogin = await postJson("/api/auth/login", { email, password: "wrong-password-123" });
+  assert.equal(invalidLogin.status, 401);
+  const login = await postJson("/api/auth/login", { email: email.toUpperCase(), password });
+  assert.equal(login.status, 200);
+  assert.ok(login.headers.get("set-cookie"));
+
+  const createdKeyResponse = await postJson("/api/keys", { label: "Test bot" }, { cookie });
+  assert.equal(createdKeyResponse.status, 201);
+  const createdKey = (await createdKeyResponse.json()).result;
+  assert.match(createdKey.key, /^wolf_live_/);
+  assert.equal(createdKey.warning.includes("shown once"), true);
+
+  const listedKeysResponse = await fetch(`${baseUrl}/api/keys`, { headers: { cookie } });
+  const listedKeys = (await listedKeysResponse.json()).result.keys;
+  assert.equal(listedKeys.length, 1);
+  assert.equal(listedKeys[0].label, "Test bot");
+  assert.equal("key" in listedKeys[0], false);
+
+  const previousRequireApiKey = process.env.REQUIRE_API_KEY;
+  process.env.REQUIRE_API_KEY = "true";
+  try {
+    const missingKeyResponse = await fetch(`${baseUrl}/info/ping`);
+    assert.equal(missingKeyResponse.status, 401);
+
+    const keyedResponse = await fetch(`${baseUrl}/info/ping`, {
+      headers: { "x-api-key": createdKey.key }
+    });
+    assert.equal(keyedResponse.status, 200);
+    assert.equal(keyedResponse.headers.get("x-api-quota-remaining"), "9999");
+  } finally {
+    if (previousRequireApiKey === undefined) delete process.env.REQUIRE_API_KEY;
+    else process.env.REQUIRE_API_KEY = previousRequireApiKey;
+  }
+
+  const usageResponse = await fetch(`${baseUrl}/api/usage`, { headers: { cookie } });
+  const usage = (await usageResponse.json()).result.usage;
+  assert.equal(usage.used, 1);
+  assert.equal(usage.limit, 10_000);
+  assert.equal(usage.keys[0].used, 1);
+
+  const revokeResponse = await fetch(`${baseUrl}/api/keys/${createdKey.metadata.id}`, {
+    method: "DELETE",
+    headers: { cookie }
+  });
+  assert.equal(revokeResponse.status, 200);
+  const revokedKeyResponse = await fetch(`${baseUrl}/info/ping`, {
+    headers: { "x-api-key": createdKey.key }
+  });
+  assert.equal(revokedKeyResponse.status, 401);
+
+  const logout = await postJson("/api/auth/logout", {}, { cookie });
+  assert.equal(logout.status, 200);
+  const loggedOut = await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie } });
+  assert.equal(loggedOut.status, 401);
 });
 
 test("Werewolf game enforces private roles, authorized actions, and phase resolution", async () => {

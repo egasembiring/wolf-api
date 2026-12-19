@@ -5,7 +5,8 @@ import express from "express";
 import cors from "cors";
 import { asyncHandler } from "./middleware/async-handler.js";
 import { errorHandler } from "./middleware/error-handler.js";
-import { rateLimit } from "./middleware/rate-limit.js";
+import { createRateLimiter, rateLimit } from "./middleware/rate-limit.js";
+import { authService } from "./services/auth.js";
 import {
   plugins,
   ensurePluginsLoaded,
@@ -22,6 +23,46 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+const AUTH_SESSION_COOKIE = "wolf_session";
+const AUTH_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const authRateLimit = createRateLimiter({
+  maxRequests: 8,
+  windowMs: 15 * 60 * 1000,
+  banMs: 15 * 60 * 1000,
+  keyNamespace: "wolf:auth-ratelimit"
+});
+
+const sessionTokenFromRequest = (req) => {
+  const cookie = req.headers.cookie?.split(";").map((part) => part.trim())
+    .find((part) => part.startsWith(`${AUTH_SESSION_COOKIE}=`));
+  return cookie?.slice(AUTH_SESSION_COOKIE.length + 1) || null;
+};
+
+const setSessionCookie = (res, token) => {
+  const secure = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+  res.setHeader("Set-Cookie", `${AUTH_SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${AUTH_SESSION_TTL_SECONDS}${secure ? "; Secure" : ""}`);
+};
+
+const clearSessionCookie = (res) => {
+  const secure = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+  res.setHeader("Set-Cookie", `${AUTH_SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure ? "; Secure" : ""}`);
+};
+
+const requireAuthStore = (res) => {
+  if (authService.ready) return true;
+  sendError(res, "Account storage is unavailable. Configure persistent Upstash Redis storage.", 503);
+  return false;
+};
+
+const requireSessionUser = async (req, res) => {
+  if (!requireAuthStore(res)) return null;
+  const user = await authService.getSessionUser(sessionTokenFromRequest(req));
+  if (!user) {
+    sendError(res, "Authentication required", 401);
+    return null;
+  }
+  return user;
+};
 
 const openApiSchema = (config = {}) => {
   const rule = typeof config === "object" && config !== null ? config : {};
@@ -42,9 +83,160 @@ const openApiSchema = (config = {}) => {
   return schema;
 };
 
+const sessionSecurity = [{ SessionCookie: [] }];
+const apiKeySecurity = [{ ApiKeyHeader: [] }];
+const systemPaths = {
+  "/api/endpoints": {
+    get: {
+      tags: ["system"],
+      summary: "List every plugin endpoint grouped by category",
+      responses: { "200": { description: "Endpoint catalog with descriptions and input parameters." } }
+    }
+  },
+  "/api/features/check": {
+    get: {
+      tags: ["system"],
+      summary: "Search the catalog for a capability",
+      parameters: [{
+        name: "feature",
+        in: "query",
+        required: true,
+        schema: { type: "string", minLength: 2, maxLength: 100 }
+      }],
+      responses: {
+        "200": { description: "Availability and matching routes." },
+        "400": { description: "Missing or invalid feature query." }
+      }
+    }
+  },
+  "/api/openapi.json": {
+    get: {
+      tags: ["system"],
+      summary: "Download the live OpenAPI document",
+      responses: { "200": { description: "OpenAPI 3.1 document." } }
+    }
+  },
+  "/api/plans": {
+    get: {
+      tags: ["accounts"],
+      summary: "List available API access limits",
+      responses: { "200": { description: "Free plan limits and billing availability." } }
+    }
+  },
+  "/api/auth/register": {
+    post: {
+      tags: ["accounts"],
+      summary: "Create a developer account",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["email", "password"],
+              properties: {
+                email: { type: "string", format: "email" },
+                password: { type: "string", minLength: 12, maxLength: 128 }
+              }
+            }
+          }
+        }
+      },
+      responses: {
+        "201": { description: "Account created; an HttpOnly session cookie is set." },
+        "409": { description: "Email address is already registered." }
+      }
+    }
+  },
+  "/api/auth/login": {
+    post: {
+      tags: ["accounts"],
+      summary: "Start a developer session",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["email", "password"],
+              properties: {
+                email: { type: "string", format: "email" },
+                password: { type: "string", minLength: 1, maxLength: 128 }
+              }
+            }
+          }
+        }
+      },
+      responses: { "200": { description: "Authenticated; an HttpOnly session cookie is set." } }
+    }
+  },
+  "/api/auth/logout": {
+    post: {
+      tags: ["accounts"],
+      security: sessionSecurity,
+      summary: "End the current developer session",
+      responses: { "200": { description: "Session revoked and cookie cleared." } }
+    }
+  },
+  "/api/auth/me": {
+    get: {
+      tags: ["accounts"],
+      security: sessionSecurity,
+      summary: "Get the current developer account",
+      responses: { "200": { description: "Account profile without password data." } }
+    }
+  },
+  "/api/keys": {
+    get: {
+      tags: ["accounts"],
+      security: sessionSecurity,
+      summary: "List API key metadata",
+      responses: { "200": { description: "Key metadata; secret values are never returned." } }
+    },
+    post: {
+      tags: ["accounts"],
+      security: sessionSecurity,
+      summary: "Create an API key shown once",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["label"],
+              properties: {
+                label: { type: "string", minLength: 2, maxLength: 40 },
+                expiresInDays: { type: "integer", minimum: 1, maximum: 365 }
+              }
+            }
+          }
+        }
+      },
+      responses: { "201": { description: "Secret key returned once with safe metadata." } }
+    }
+  },
+  "/api/keys/{id}": {
+    delete: {
+      tags: ["accounts"],
+      security: sessionSecurity,
+      summary: "Revoke one API key",
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+      responses: { "200": { description: "Key revoked." }, "404": { description: "Key not found for this account." } }
+    }
+  },
+  "/api/usage": {
+    get: {
+      tags: ["accounts"],
+      security: sessionSecurity,
+      summary: "Get current-month API usage",
+      responses: { "200": { description: "Account quota usage and per-key totals." } }
+    }
+  }
+};
+
 const createOpenApiDocument = (pluginEntries) => {
-  const paths = {};
-  const categories = new Set();
+  const paths = { ...systemPaths };
+  const categories = new Set(["accounts", "system"]);
 
   for (const [routePath, plugin] of pluginEntries) {
     const category = plugin.category || "general";
@@ -58,9 +250,13 @@ const createOpenApiDocument = (pluginEntries) => {
         tags: [category],
         operationId: `${category}_${plugin.name}_${methodName}`.replace(/[^a-zA-Z0-9_]/g, "_"),
         summary: plugin.description || `${method} ${routePath}`,
+        security: process.env.REQUIRE_API_KEY === "true"
+          ? apiKeySecurity
+          : [...apiKeySecurity, {}],
         responses: {
           "200": { description: "Successful response; media routes may return non-JSON content." },
           "400": { description: "Invalid or missing parameters." },
+          "401": { description: "A valid API key is required when key enforcement is enabled." },
           "429": { description: "Rate limit exceeded; retry after the Retry-After interval." },
           default: { description: "Request failed; inspect the JSON error response." }
         }
@@ -102,10 +298,16 @@ const createOpenApiDocument = (pluginEntries) => {
     info: {
       title: "Wolf API",
       version: "2.0.0",
-      description: "OpenAPI description generated from the live plugin registry."
+      description: "Live plugin routes plus built-in account, API key, and usage endpoints."
     },
     servers: [{ url: "/", description: "Current Wolf API host" }],
     tags: [...categories].sort().map((name) => ({ name })),
+    components: {
+      securitySchemes: {
+        ApiKeyHeader: { type: "apiKey", in: "header", name: "x-api-key" },
+        SessionCookie: { type: "apiKey", in: "cookie", name: AUTH_SESSION_COOKIE }
+      }
+    },
     paths
   };
 };
@@ -174,6 +376,111 @@ app.use(asyncHandler(async (req, res, next) => {
     await ensurePluginsLoaded();
   }
   next();
+}));
+
+app.use(asyncHandler(async (req, res, next) => {
+  const authorization = req.get("authorization") || "";
+  const bearerKey = /^Bearer\s+(wolf_live_[A-Za-z0-9_-]+)$/i.exec(authorization)?.[1];
+  const presentedKey = req.get("x-api-key") || bearerKey;
+  if (!presentedKey) return next();
+  if (!authService.ready) {
+    return sendError(res, "API key storage is unavailable. Configure persistent Upstash Redis storage.", 503);
+  }
+
+  const apiKey = await authService.authenticateApiKey(presentedKey);
+  if (!apiKey) return sendError(res, "Invalid or expired API key", 401);
+  req.apiKey = apiKey;
+  return next();
+}));
+
+app.post("/api/auth/register", authRateLimit, asyncHandler(async (req, res) => {
+  if (!requireAuthStore(res)) return;
+  const result = await authService.register({
+    email: req.body?.email,
+    password: req.body?.password
+  });
+  if (result.error === "email_invalid") return sendError(res, "A valid email address is required", 400);
+  if (result.error === "password_invalid") return sendError(res, "Password must be 12 to 128 characters", 400);
+  if (result.error === "email_taken") return sendError(res, "An account with this email already exists", 409);
+
+  setSessionCookie(res, result.token);
+  return sendSuccess(res, { user: result.user, expiresAt: result.expiresAt }, 201);
+}));
+
+app.post("/api/auth/login", authRateLimit, asyncHandler(async (req, res) => {
+  if (!requireAuthStore(res)) return;
+  const result = await authService.login({
+    email: req.body?.email,
+    password: req.body?.password
+  });
+  if (result.error) return sendError(res, "Invalid email or password", 401);
+
+  setSessionCookie(res, result.token);
+  return sendSuccess(res, { user: result.user, expiresAt: result.expiresAt });
+}));
+
+app.post("/api/auth/logout", asyncHandler(async (req, res) => {
+  if (!requireAuthStore(res)) return;
+  await authService.logout(sessionTokenFromRequest(req));
+  clearSessionCookie(res);
+  return sendSuccess(res, { loggedOut: true });
+}));
+
+app.get("/api/auth/me", asyncHandler(async (req, res) => {
+  const user = await requireSessionUser(req, res);
+  if (!user) return;
+  return sendSuccess(res, { user });
+}));
+
+app.get("/api/plans", (_req, res) => sendSuccess(res, {
+  plans: [{
+    id: "free",
+    monthlyRequests: authService.monthlyQuota,
+    maxApiKeys: authService.maxApiKeys,
+    apiKeyRequired: process.env.REQUIRE_API_KEY === "true",
+    billingEnabled: false
+  }]
+}));
+
+app.get("/api/keys", asyncHandler(async (req, res) => {
+  const user = await requireSessionUser(req, res);
+  if (!user) return;
+  const keys = await authService.listApiKeys(user.id);
+  return sendSuccess(res, { keys });
+}));
+
+app.post("/api/keys", asyncHandler(async (req, res) => {
+  const user = await requireSessionUser(req, res);
+  if (!user) return;
+  const result = await authService.createApiKey(user.id, {
+    label: req.body?.label,
+    expiresInDays: req.body?.expiresInDays
+  });
+  if (result.error === "label_invalid") return sendError(res, "Key label must be 2 to 40 characters", 400);
+  if (result.error === "expiry_invalid") return sendError(res, "expiresInDays must be between 1 and 365", 400);
+  if (result.error === "key_limit") return sendError(res, `An account can have at most ${authService.maxApiKeys} API keys`, 409);
+  if (result.error) return sendError(res, "Could not create API key", 500);
+  return sendSuccess(res, {
+    key: result.key,
+    metadata: result.metadata,
+    warning: "This key is shown once. Copy it now and store it securely."
+  }, 201);
+}));
+
+app.delete("/api/keys/:id", asyncHandler(async (req, res) => {
+  const user = await requireSessionUser(req, res);
+  if (!user) return;
+  const revoked = await authService.revokeApiKey(user.id, req.params.id);
+  if (!revoked) return sendError(res, "API key not found", 404);
+  return sendSuccess(res, { revoked: true });
+}));
+
+app.get("/api/usage", asyncHandler(async (req, res) => {
+  const user = await requireSessionUser(req, res);
+  if (!user) return;
+  const usage = await authService.getUsage(user.id);
+  if (!usage) return sendError(res, "Account not found", 404);
+  return sendSuccess(res, { usage });
 }));
 
 app.get("/api/endpoints", asyncHandler(async (req, res) => {
@@ -285,6 +592,22 @@ app.all("/:category/:plugin(*)", asyncHandler(async (req, res, next) => {
 
   if (!target.method.includes(req.method.toUpperCase())) {
     return sendError(res, `Method ${req.method} tidak diizinkan pada endpoint ini`, 405);
+  }
+
+  if (process.env.REQUIRE_API_KEY === "true" && !req.apiKey) {
+    return sendError(res, "A valid API key is required", 401);
+  }
+
+  if (req.apiKey) {
+    const usage = await authService.recordApiKeyUsage(req.apiKey);
+    const nextMonth = new Date(`${usage.period}-01T00:00:00.000Z`);
+    nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+    res.setHeader("X-API-Quota-Limit", String(usage.limit));
+    res.setHeader("X-API-Quota-Remaining", String(usage.remaining));
+    res.setHeader("X-API-Quota-Reset", String(Math.floor(nextMonth.getTime() / 1000)));
+    if (usage.used > usage.limit) {
+      return sendError(res, "Monthly API key quota exceeded", 429);
+    }
   }
 
   const { input, error } = extractAndValidateInput(target.params, req);
