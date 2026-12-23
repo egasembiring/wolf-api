@@ -27,7 +27,7 @@ after(async () => {
 });
 
 test("legacy and catalog plugin routes are loaded and still execute", async () => {
-  assert.equal(plugins.size, 257);
+  assert.equal(plugins.size, 258);
   assert.ok(await resolvePluginRoute("downloader", "capcut"));
   assert.ok(await resolvePluginRoute("downloader", "tiktok"));
   assert.ok(await resolvePluginRoute("downloader", "youtube-audio"));
@@ -41,6 +41,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   assert.ok(await resolvePluginRoute("games", "coinflip"));
   assert.ok(await resolvePluginRoute("games", "flag-quiz"));
   assert.ok(await resolvePluginRoute("games", "chemistry-quiz"));
+  assert.ok(await resolvePluginRoute("games", "image-quiz"));
   assert.ok(await resolvePluginRoute("games", "song-quiz"));
   assert.ok(await resolvePluginRoute("games", "tic-tac-toe-create"));
   assert.ok(await resolvePluginRoute("games", "tic-tac-toe-move"));
@@ -69,8 +70,8 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
 
   const registryResponse = await fetch(`${baseUrl}/api/endpoints`);
   const registryBody = await registryResponse.json();
-  assert.equal(registryBody.result.total, 257);
-  assert.equal(registryBody.result.endpoints.games.length, 41);
+  assert.equal(registryBody.result.total, 258);
+  assert.equal(registryBody.result.endpoints.games.length, 42);
   assert.equal(registryBody.result.endpoints.anime.length, 23);
   assert.equal(registryBody.result.endpoints.downloader.length, 14);
   assert.equal(registryBody.result.endpoints.maker.length, 26);
@@ -95,7 +96,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
   const openApi = await openApiResponse.json();
   assert.equal(openApiResponse.status, 200);
   assert.equal(openApi.openapi, "3.1.0");
-  assert.equal(Object.keys(openApi.paths).length, 269);
+  assert.equal(Object.keys(openApi.paths).length, 270);
   assert.ok(openApi.paths["/api/auth/register"].post);
   assert.deepEqual(openApi.paths["/api/auth/change-password"].post.security, [{ SessionCookie: [] }]);
   assert.deepEqual(openApi.paths["/api/keys"].post.security, [{ SessionCookie: [] }]);
@@ -109,6 +110,7 @@ test("legacy and catalog plugin routes are loaded and still execute", async () =
     openApi.paths["/games/tic-tac-toe-move"].post.requestBody.content["application/json"].schema.required,
     ["game_id", "token", "position"]
   );
+  assert.ok(openApi.paths["/games/image-quiz"].get.parameters.some(({ name }) => name === "query"));
   assert.ok(openApi.paths["/info/translate"].get.parameters.some((parameter) =>
     parameter.name === "from" && parameter.required
   ));
@@ -715,6 +717,29 @@ test("public provider integrations validate and normalize provider data", async 
   let filmFinderPayload;
   globalThis.fetch = async (input, options) => {
     const url = new URL(String(input));
+    if (url.hostname === "commons.wikimedia.org") {
+      return new Response(JSON.stringify({
+        query: {
+          pages: Object.fromEntries(["Cat 1", "Cat 2", "Cat 3", "Cat 4"].map((title, index) => [
+            String(index + 1),
+            {
+              title: `File:${title}.jpg`,
+              imageinfo: [{
+                thumburl: `https://upload.wikimedia.org/wikipedia/commons/${index}/cat.jpg`,
+                descriptionurl: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title)}.jpg`,
+                extmetadata: {
+                  LicenseShortName: { value: "CC BY-SA 4.0" },
+                  Artist: { value: "<a href=\"https://example.com\">Example Artist</a>" }
+                }
+              }]
+            }
+          ]))
+        }
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     if (url.hostname === "filmfinder.ai") {
       filmFinderPayload = JSON.parse(options.body);
       return new Response(JSON.stringify({
@@ -1072,6 +1097,15 @@ test("public provider integrations validate and normalize provider data", async 
         assert.equal(body.result.recommendations.recommendations[0].title, "Arrival");
         assert.equal(body.result.source, "FilmFinder");
       }],
+      ["/games/image-quiz?query=cats", (body) => {
+        assert.equal(body.result.source, "Wikimedia Commons");
+        assert.equal(body.result.license, "CC BY-SA 4.0");
+        assert.equal(body.result.attribution, "Example Artist");
+        assert.match(body.result.image_url, /^https:\/\/upload\.wikimedia\.org\//);
+        assert.match(body.result.source_url, /^https:\/\/commons\.wikimedia\.org\//);
+        assert.equal(body.result.choices.length, 4);
+        assert.ok(body.result.choices.includes(body.result.answer));
+      }],
       ["/games/song-quiz?query=indonesia", (body) => {
         assert.ok(body.result.choices.includes(body.result.answer.title));
         assert.match(body.result.preview_url, /^https:\/\/audio-ssl\.itunes\.apple\.com\//);
@@ -1090,6 +1124,8 @@ test("public provider integrations validate and normalize provider data", async 
     assert.match(filmFinderPayload.sessionId, /^[0-9a-f]{32}$/);
     const invalidFilmQuery = await nativeFetch(`${baseUrl}/search/film-finder?q=${"x".repeat(161)}`);
     assert.equal(invalidFilmQuery.status, 400);
+    const invalidImageQuery = await nativeFetch(`${baseUrl}/games/image-quiz?query=${"x".repeat(101)}`);
+    assert.equal(invalidImageQuery.status, 400);
     const oversizedTranslation = await nativeFetch(
       `${baseUrl}/info/translate?text=${"a".repeat(501)}&from=en&to=id`
     );

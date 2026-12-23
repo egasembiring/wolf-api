@@ -338,6 +338,77 @@ export default [
       answer: item.name
     };
   }),
+  endpoint("image-quiz", "Create a multiple-choice image guessing game using freely licensed Wikimedia Commons files.", {
+    query: { type: "string", required: true }
+  }, async (_req, _res, { input, signal }) => {
+    const query = input.query.trim();
+    if (!query || query.length > 100) throw createHttpError("Query must be 1 to 100 characters");
+    const url = new URL("https://commons.wikimedia.org/w/api.php");
+    for (const [key, value] of Object.entries({
+      action: "query",
+      generator: "search",
+      gsrsearch: query,
+      gsrnamespace: 6,
+      gsrlimit: 20,
+      prop: "imageinfo",
+      iiprop: "url|extmetadata",
+      iiurlwidth: 640,
+      format: "json",
+      origin: "*"
+    })) url.searchParams.set(key, String(value));
+
+    const data = await fetchJson(url, {
+      signal,
+      headers: { "User-Agent": "WolfAPI/2.0 (Wikimedia Commons image quiz)" },
+      source: "Wikimedia Commons"
+    });
+    const images = Object.values(data.query?.pages ?? {}).map((page) => {
+      const imageInfo = page.imageinfo?.[0];
+      const title = page.title?.replace(/^File:/i, "").replace(/\.[^.]+$/, "").trim();
+      const imageUrl = imageInfo?.thumburl ?? imageInfo?.url;
+      let parsedUrl;
+      let sourceUrl;
+      try {
+        parsedUrl = new URL(imageUrl);
+        sourceUrl = new URL(imageInfo?.descriptionurl);
+      } catch {
+        return null;
+      }
+      const license = imageInfo?.extmetadata?.LicenseShortName?.value?.replace(/<[^>]*>/g, "").trim();
+      if (
+        !title ||
+        !license ||
+        parsedUrl.protocol !== "https:" ||
+        !["upload.wikimedia.org", "commons.wikimedia.org"].includes(parsedUrl.hostname) ||
+        sourceUrl.protocol !== "https:" ||
+        sourceUrl.hostname !== "commons.wikimedia.org"
+      ) return null;
+      return {
+        title,
+        image_url: parsedUrl.toString(),
+        source_url: sourceUrl.toString(),
+        license,
+        attribution: imageInfo.extmetadata?.Artist?.value?.replace(/<[^>]*>/g, "").trim() || null
+      };
+    }).filter(Boolean);
+    const distinctImages = [...new Map(images.map((image) => [image.title.toLocaleLowerCase(), image])).values()];
+    if (distinctImages.length < 4) {
+      throw createHttpError("Not enough freely licensed image results were found", 404);
+    }
+
+    const [image, ...distractors] = shuffle(distinctImages).slice(0, 4);
+    return {
+      question: "Which title matches this image?",
+      query,
+      image_url: image.image_url,
+      choices: shuffle([image.title, ...distractors.map(({ title }) => title)]),
+      answer: image.title,
+      license: image.license,
+      attribution: image.attribution,
+      source_url: image.source_url,
+      source: "Wikimedia Commons"
+    };
+  }),
   endpoint("song-quiz", "Create a music guessing round with an official Apple Music preview URL.", {
     query: { type: "string", required: true }
   }, async (_req, _res, { input, signal }) => {
