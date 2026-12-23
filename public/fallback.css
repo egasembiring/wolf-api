@@ -1,0 +1,579 @@
+html:not(.tailwind-ready) *,
+html:not(.tailwind-ready) *::before,
+html:not(.tailwind-ready) *::after {
+  box-sizing: border-box;
+}
+
+html:not(.tailwind-ready) {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+html:not(.tailwind-ready) body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: hidden;
+  background: #f7f4ec;
+  color: #1f1b17;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+html:not(.tailwind-ready) button,
+html:not(.tailwind-ready) input,
+html:not(.tailwind-ready) select,
+html:not(.tailwind-ready) textarea {
+  font: inherit;
+}
+
+html:not(.tailwind-ready) button {
+  cursor: pointer;
+}
+
+html:not(.tailwind-ready) a {
+  color: inherit;
+}
+
+html:not(.tailwind-ready) img,
+html:not(.tailwind-ready) svg {
+  display: block;
+}
+
+html:not(.tailwind-ready) svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+html:not(.tailwind-ready) .hidden {
+  display: none !important;
+}
+
+html:not(.tailwind-ready) .flex {
+  display: flex;
+}
+
+html:not(.tailwind-ready) .inline-flex {
+  display: inline-flex;
+}
+
+html:not(.tailwind-ready) .block {
+  display: block;
+}
+
+html:not(.tailwind-ready) .grid {
+  display: grid;
+}
+
+html:not(.tailwind-ready) .flex-col {
+  flex-direction: column;
+}
+
+html:not(.tailwind-ready) .flex-wrap {
+  flex-wrap: wrap;
+}
+
+html:not(.tailwind-ready) .items-start {
+  align-items: flex-start;
+}
+
+html:not(.tailwind-ready) .items-center {
+  align-items: center;
+}
+
+html:not(.tailwind-ready) .items-end {
+  align-items: flex-end;
+}
+
+html:not(.tailwind-ready) .justify-center {
+  justify-content: center;
+}
+
+html:not(.tailwind-ready) .justify-between {
+  justify-content: space-between;
+}
+
+html:not(.tailwind-ready) .shrink-0 {
+  flex-shrink: 0;
+}
+
+html:not(.tailwind-ready) .min-w-0 {
+  min-width: 0;
+}
+
+html:not(.tailwind-ready) .w-full {
+  width: 100%;
+}
+
+html:not(.tailwind-ready) .max-w-5xl {
+  max-width: 64rem;
+}
+
+html:not(.tailwind-ready) .max-w-2xl {
+  max-width: 42rem;
+}
+
+html:not(.tailwind-ready) .max-w-lg {
+  max-width: 32rem;
+}
+
+html:not(.tailwind-ready) .max-w-md {
+  max-width: 28rem;
+}
+
+html:not(.tailwind-ready) .mx-auto {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+html:not(.tailwind-ready) .gap-1 { gap: .25rem; }
+html:not(.tailwind-ready) .gap-2 { gap: .5rem; }
+html:not(.tailwind-ready) .gap-3 { gap: .75rem; }
+html:not(.tailwind-ready) .gap-4 { gap: 1rem; }
+html:not(.tailwind-ready) .gap-5 { gap: 1.25rem; }
+html:not(.tailwind-ready) .gap-6 { gap: 1.5rem; }
+html:not(.tailwind-ready) .gap-8 { gap: 2rem; }
+
+html:not(.tailwind-ready) .space-y-0\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: .125rem; }
+html:not(.tailwind-ready) .space-y-1\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: .375rem; }
+html:not(.tailwind-ready) .space-y-2 > :not([hidden]) ~ :not([hidden]) { margin-top: .5rem; }
+html:not(.tailwind-ready) .space-y-2\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: .625rem; }
+html:not(.tailwind-ready) .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: .75rem; }
+html:not(.tailwind-ready) .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+html:not(.tailwind-ready) .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem; }
+html:not(.tailwind-ready) .space-y-7 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.75rem; }
+html:not(.tailwind-ready) .space-y-8 > :not([hidden]) ~ :not([hidden]) { margin-top: 2rem; }
+html:not(.tailwind-ready) .space-y-10 > :not([hidden]) ~ :not([hidden]) { margin-top: 2.5rem; }
+html:not(.tailwind-ready) .space-y-12 > :not([hidden]) ~ :not([hidden]) { margin-top: 3rem; }
+html:not(.tailwind-ready) .space-y-14 > :not([hidden]) ~ :not([hidden]) { margin-top: 3.5rem; }
+
+html:not(.tailwind-ready) .relative { position: relative; }
+html:not(.tailwind-ready) .absolute { position: absolute; }
+html:not(.tailwind-ready) .fixed { position: fixed; }
+html:not(.tailwind-ready) .overflow-hidden { overflow: hidden; }
+html:not(.tailwind-ready) .overflow-x-auto { overflow-x: auto; }
+html:not(.tailwind-ready) .overflow-y-auto { overflow-y: auto; }
+html:not(.tailwind-ready) .text-left { text-align: left; }
+html:not(.tailwind-ready) .text-center { text-align: center; }
+html:not(.tailwind-ready) .uppercase { text-transform: uppercase; }
+html:not(.tailwind-ready) .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+html:not(.tailwind-ready) .font-mono { font-family: "SFMono-Regular", Consolas, monospace; }
+html:not(.tailwind-ready) .font-bold { font-weight: 700; }
+html:not(.tailwind-ready) .font-semibold { font-weight: 600; }
+html:not(.tailwind-ready) .leading-relaxed { line-height: 1.65; }
+html:not(.tailwind-ready) .leading-none { line-height: 1; }
+html:not(.tailwind-ready) .tracking-tight { letter-spacing: -.025em; }
+html:not(.tailwind-ready) .tracking-wider { letter-spacing: .08em; }
+html:not(.tailwind-ready) .tracking-wide { letter-spacing: .04em; }
+
+html:not(.tailwind-ready) .text-xs { font-size: .75rem; }
+html:not(.tailwind-ready) .text-sm { font-size: .875rem; }
+html:not(.tailwind-ready) .text-base { font-size: 1rem; }
+html:not(.tailwind-ready) .text-lg { font-size: 1.125rem; }
+html:not(.tailwind-ready) .text-2xl { font-size: 1.5rem; }
+html:not(.tailwind-ready) .text-3xl { font-size: 1.875rem; }
+html:not(.tailwind-ready) .text-5xl { font-size: 3rem; }
+
+html:not(.tailwind-ready) .text-cream-title { color: #1f1b17; }
+html:not(.tailwind-ready) .text-cream-body { color: #5c5349; }
+html:not(.tailwind-ready) .text-cream-muted { color: #8c8173; }
+html:not(.tailwind-ready) .text-accent-clay { color: #c05c2b; }
+html:not(.tailwind-ready) .text-white { color: #fff; }
+html:not(.tailwind-ready) .text-white\/45 { color: rgb(255 255 255 / 45%); }
+html:not(.tailwind-ready) .text-white\/60 { color: rgb(255 255 255 / 60%); }
+html:not(.tailwind-ready) .text-white\/75 { color: rgb(255 255 255 / 75%); }
+html:not(.tailwind-ready) .text-white\/90 { color: rgb(255 255 255 / 90%); }
+html:not(.tailwind-ready) .bg-white { background-color: #fff; }
+html:not(.tailwind-ready) .bg-cream-50 { background-color: #fdfcf9; }
+html:not(.tailwind-ready) .bg-cream-100 { background-color: #f7f4ec; }
+html:not(.tailwind-ready) .bg-cream-200 { background-color: #efe9de; }
+html:not(.tailwind-ready) .bg-accent-stone { background-color: #151210; }
+html:not(.tailwind-ready) .bg-accent-clay { background-color: #c05c2b; }
+html:not(.tailwind-ready) .bg-emerald-500 { background-color: #10b981; }
+
+html:not(.tailwind-ready) .rounded-xl { border-radius: .75rem; }
+html:not(.tailwind-ready) .rounded-2xl { border-radius: 1rem; }
+html:not(.tailwind-ready) .rounded-full { border-radius: 9999px; }
+html:not(.tailwind-ready) .border { border: 1px solid #e2d9c8; }
+html:not(.tailwind-ready) .border-b { border-bottom: 1px solid #e2d9c8; }
+html:not(.tailwind-ready) .border-t { border-top: 1px solid #e2d9c8; }
+
+html:not(.tailwind-ready) .p-2 { padding: .5rem; }
+html:not(.tailwind-ready) .p-2\.5 { padding: .625rem; }
+html:not(.tailwind-ready) .p-4 { padding: 1rem; }
+html:not(.tailwind-ready) .p-5 { padding: 1.25rem; }
+html:not(.tailwind-ready) .p-6 { padding: 1.5rem; }
+html:not(.tailwind-ready) .p-8 { padding: 2rem; }
+html:not(.tailwind-ready) .px-4 { padding-left: 1rem; padding-right: 1rem; }
+html:not(.tailwind-ready) .px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+html:not(.tailwind-ready) .px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+html:not(.tailwind-ready) .py-2 { padding-top: .5rem; padding-bottom: .5rem; }
+html:not(.tailwind-ready) .py-3 { padding-top: .75rem; padding-bottom: .75rem; }
+html:not(.tailwind-ready) .py-4 { padding-top: 1rem; padding-bottom: 1rem; }
+html:not(.tailwind-ready) .py-5 { padding-top: 1.25rem; padding-bottom: 1.25rem; }
+html:not(.tailwind-ready) .py-6 { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+html:not(.tailwind-ready) .pt-2 { padding-top: .5rem; }
+html:not(.tailwind-ready) .pb-2 { padding-bottom: .5rem; }
+html:not(.tailwind-ready) .pb-6 { padding-bottom: 1.5rem; }
+html:not(.tailwind-ready) .mt-1 { margin-top: .25rem; }
+html:not(.tailwind-ready) .mt-3 { margin-top: .75rem; }
+html:not(.tailwind-ready) .mb-10 { margin-bottom: 2.5rem; }
+
+html:not(.tailwind-ready) main {
+  width: min(100%, 64rem);
+  margin: 0 auto;
+  padding: 8rem 1.25rem 5rem;
+}
+
+html:not(.tailwind-ready) header.fixed {
+  z-index: 50;
+  top: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+html:not(.tailwind-ready) #island-container {
+  width: 172px;
+  border-radius: 1.5rem;
+  background: #151210;
+  box-shadow: 0 18px 40px -10px rgb(21 18 16 / 45%);
+}
+
+html:not(.tailwind-ready) #island-trigger {
+  display: flex;
+  width: 100%;
+  height: 3rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1rem;
+  border: 0;
+  color: #fff;
+  background: transparent;
+}
+
+html:not(.tailwind-ready) #island-trigger img {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+html:not(.tailwind-ready) .island-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows .24s ease, opacity .18s ease;
+}
+
+html:not(.tailwind-ready) #island-container.expanded .island-drawer {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+html:not(.tailwind-ready) nav[aria-label="Navigasi publik"] {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .5rem;
+  margin-bottom: 2.5rem;
+  padding: .75rem;
+  border: 1px solid #e2d9c8;
+  border-radius: 1.25rem;
+  background: #fff;
+}
+
+html:not(.tailwind-ready) nav[aria-label="Navigasi publik"] button,
+html:not(.tailwind-ready) nav[aria-label="Navigasi publik"] a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: .5rem .85rem;
+  border: 0;
+  border-radius: .75rem;
+  background: transparent;
+  color: #5c5349;
+  font-size: .8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+html:not(.tailwind-ready) nav[aria-label="Navigasi publik"] button:hover,
+html:not(.tailwind-ready) nav[aria-label="Navigasi publik"] a:hover {
+  background: #f7f4ec;
+  color: #1f1b17;
+}
+
+html:not(.tailwind-ready) .view-section {
+  width: 100%;
+  transition: opacity .22s ease, transform .22s ease;
+}
+
+html:not(.tailwind-ready) .view-hidden {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+
+html:not(.tailwind-ready) .surface-card,
+html:not(.tailwind-ready) .folder-wrapper,
+html:not(.tailwind-ready) .endpoint-card {
+  border: 1px solid #e2d9c8;
+  border-radius: 1.5rem;
+  background: #fff;
+  box-shadow: 0 10px 30px -15px rgb(31 27 23 / 10%);
+}
+
+html:not(.tailwind-ready) .endpoint-card {
+  min-width: 0;
+  padding: 1.25rem;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+html:not(.tailwind-ready) .endpoint-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 15px 32px -18px rgb(31 27 23 / 22%);
+}
+
+html:not(.tailwind-ready) #view-home > section:first-child {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding-top: .5rem;
+  text-align: center;
+}
+
+html:not(.tailwind-ready) #view-home h1 {
+  margin: 1rem 0;
+  font-family: Georgia, serif;
+  font-size: clamp(3rem, 9vw, 4rem);
+  line-height: 1;
+}
+
+html:not(.tailwind-ready) #terminal-body {
+  min-height: 13rem;
+  max-height: 17rem;
+  overflow-y: auto;
+  padding: 1.5rem;
+  border-radius: 1.5rem;
+  background: #151210;
+  color: #f7f4ec;
+  font-family: monospace;
+  font-size: .75rem;
+  line-height: 1.8;
+}
+
+html:not(.tailwind-ready) #view-home .grid-cols-1.sm\:grid-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+html:not(.tailwind-ready) #view-home .grid-cols-1.sm\:grid-cols-3 > * {
+  min-width: 0;
+  padding: 1.25rem;
+}
+
+html:not(.tailwind-ready) #public-features .grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+html:not(.tailwind-ready) #public-features button.surface-card {
+  min-width: 0;
+  padding: 1.25rem;
+  text-align: left;
+}
+
+html:not(.tailwind-ready) #view-docs > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid #e2d9c8;
+}
+
+html:not(.tailwind-ready) #search-input,
+html:not(.tailwind-ready) input,
+html:not(.tailwind-ready) select {
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: .75rem .9rem;
+  border: 1px solid #e2d9c8;
+  border-radius: .9rem;
+  background: #fff;
+  color: #1f1b17;
+}
+
+html:not(.tailwind-ready) #category-tabs {
+  display: flex;
+  gap: .5rem;
+  overflow-x: auto;
+  padding-bottom: .5rem;
+}
+
+html:not(.tailwind-ready) #category-tabs button {
+  flex: none;
+  padding: .65rem .9rem;
+  border: 1px solid #e2d9c8;
+  border-radius: 999px;
+  background: #fff;
+  color: #5c5349;
+}
+
+html:not(.tailwind-ready) .folder-wrapper {
+  overflow: hidden;
+}
+
+html:not(.tailwind-ready) .folder-wrapper > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem;
+  cursor: pointer;
+}
+
+html:not(.tailwind-ready) .folder-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .25s ease;
+}
+
+html:not(.tailwind-ready) .folder-content.open {
+  grid-template-rows: 1fr;
+}
+
+html:not(.tailwind-ready) .folder-content > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+html:not(.tailwind-ready) #endpoint-container .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+html:not(.tailwind-ready) #view-guides .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+html:not(.tailwind-ready) pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: #151210;
+  color: #fff;
+  font: .75rem/1.65 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+html:not(.tailwind-ready) footer {
+  margin-top: auto;
+  padding: 2rem 1.5rem;
+  border-top: 1px solid #e2d9c8;
+  background: #fdfcf9;
+  color: #8c8173;
+  font: .75rem monospace;
+}
+
+html:not(.tailwind-ready) footer > div {
+  display: flex;
+  max-width: 64rem;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 auto;
+}
+
+html:not(.tailwind-ready) #modal-backdrop {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  background: rgb(21 18 16 / 55%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease;
+}
+
+html:not(.tailwind-ready) #modal-backdrop.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+html:not(.tailwind-ready) #modal-sheet {
+  position: fixed;
+  z-index: 61;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 42rem);
+  max-height: 88vh;
+  margin: 0 auto;
+  border: 1px solid #e2d9c8;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: #fff;
+  box-shadow: 0 -12px 40px rgb(21 18 16 / 18%);
+}
+
+html:not(.tailwind-ready) .modal-sheet > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e2d9c8;
+}
+
+html:not(.tailwind-ready) .modal-sheet > div:last-child {
+  overflow-y: auto;
+  padding: 1.25rem;
+}
+
+html:not(.tailwind-ready) .toast-fallback {
+  position: fixed;
+  z-index: 100;
+  right: 1rem;
+  bottom: 1rem;
+  max-width: min(26rem, calc(100vw - 2rem));
+  padding: .85rem 1rem;
+  border: 1px solid #e2d9c8;
+  border-radius: .9rem;
+  background: #fff;
+  color: #1f1b17;
+  box-shadow: 0 12px 36px rgb(21 18 16 / 18%);
+  font-size: .875rem;
+}
+
+@media (min-width: 640px) {
+  html:not(.tailwind-ready) main { padding-right: 2rem; padding-left: 2rem; }
+  html:not(.tailwind-ready) #endpoint-container .grid,
+  html:not(.tailwind-ready) #view-guides .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  html:not(.tailwind-ready) #public-features .grid,
+  html:not(.tailwind-ready) #view-guides .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 520px) {
+  html:not(.tailwind-ready) main { padding: 6rem 1rem 3rem; }
+  html:not(.tailwind-ready) header.fixed { top: .75rem; }
+  html:not(.tailwind-ready) #view-home .grid-cols-1.sm\:grid-cols-3,
+  html:not(.tailwind-ready) #public-features .grid,
+  html:not(.tailwind-ready) #endpoint-container .grid,
+  html:not(.tailwind-ready) #view-guides .grid { grid-template-columns: minmax(0, 1fr); }
+  html:not(.tailwind-ready) footer > div { flex-direction: column; }
+  html:not(.tailwind-ready) nav[aria-label="Navigasi publik"] { gap: .25rem; }
+  html:not(.tailwind-ready) nav[aria-label="Navigasi publik"] button,
+  html:not(.tailwind-ready) nav[aria-label="Navigasi publik"] a { padding: .5rem; font-size: .72rem; }
+}

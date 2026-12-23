@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Kelola akun developer, API key, dan penggunaan Wolf API." />
+  <title>Developer Console — Wolf API</title>
+  <link rel="stylesheet" href="/dashboard.css" />
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">W</span>
+      <span>Wolf<span class="brand-light">API</span></span>
+    </a>
+    <nav aria-label="Navigasi console">
+      <a href="/">Beranda</a>
+      <a href="/api/endpoints">Katalog JSON</a>
+      <a href="/api/openapi.json">OpenAPI</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">DEVELOPER CONSOLE</p>
+        <h1>Akun & API keys</h1>
+        <p class="intro">Buat key untuk menghubungkan bot, pantau kuota, dan cabut akses yang tidak lagi dipakai.</p>
+      </div>
+      <span class="status-pill"><span></span> REST API</span>
+    </section>
+
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <section id="auth-panel" class="auth-panel panel">
+      <div class="auth-copy">
+        <p class="eyebrow">MULAI MENGGUNAKAN API</p>
+        <h2>Kelola akses bot dengan aman</h2>
+        <p>Akun menyimpan daftar API key dan pemakaian bulan berjalan. Password tidak pernah dikirim kembali ke browser.</p>
+        <ul>
+          <li>Key rahasia hanya ditampilkan satu kali.</li>
+          <li>Key disimpan sebagai hash, bukan teks aslinya.</li>
+          <li>Setiap key dapat dicabut kapan pun.</li>
+        </ul>
+      </div>
+      <div class="auth-form-wrap">
+        <div class="auth-tabs" role="tablist" aria-label="Pilih akses akun">
+          <button type="button" class="auth-tab active" data-mode="login" role="tab" aria-selected="true">Masuk</button>
+          <button type="button" class="auth-tab" data-mode="register" role="tab" aria-selected="false">Daftar</button>
+        </div>
+        <form id="auth-form">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" name="email" type="email" autocomplete="email" maxlength="254" required />
+          <label for="auth-password">Password</label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required />
+          <p id="password-hint" class="field-hint" hidden>Minimal 12 karakter.</p>
+          <button id="auth-submit" class="button button-primary" type="submit">Masuk ke console</button>
+        </form>
+        <p class="fine-print">Dengan membuat akun, gunakan alamat email yang dapat Anda akses. Reset password email belum tersedia.</p>
+      </div>
+    </section>
+
+    <section id="account-panel" hidden>
+      <div class="account-bar panel">
+        <div>
+          <p class="eyebrow">AKUN AKTIF</p>
+          <h2 id="account-email">-</h2>
+        </div>
+        <div class="account-actions">
+          <span id="plan-badge" class="plan-badge">Free</span>
+          <button id="logout-button" class="button button-quiet" type="button">Keluar</button>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <section class="panel usage-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">PEMAKAIAN</p>
+              <h2>Kuota bulan ini</h2>
+            </div>
+            <span id="usage-period" class="period">-</span>
+          </div>
+          <div class="usage-count"><strong id="usage-used">0</strong><span> / <span id="usage-limit">0</span> request</span></div>
+          <div class="progress-track" role="progressbar" aria-label="Pemakaian kuota bulanan" aria-valuemin="0" aria-valuemax="100">
+            <div id="usage-progress" class="progress-value"></div>
+          </div>
+          <p id="usage-caption" class="fine-print">Request dihitung saat Anda menyertakan API key pada endpoint fitur.</p>
+          <p class="fine-print">Paket berbayar dan billing belum diaktifkan; saat ini hanya paket Free yang tersedia.</p>
+        </section>
+
+        <section class="panel key-create-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">AKSES BOT</p>
+              <h2>Buat API key</h2>
+            </div>
+            <span class="key-icon" aria-hidden="true">✦</span>
+          </div>
+          <form id="key-form" class="key-form">
+            <label for="key-label">Nama key</label>
+            <input id="key-label" name="label" placeholder="Contoh: Bot komunitas" minlength="2" maxlength="40" required />
+            <label for="key-expiry">Masa berlaku</label>
+            <select id="key-expiry" name="expiresInDays">
+              <option value="">Tanpa kedaluwarsa</option>
+              <option value="30">30 hari</option>
+              <option value="90">90 hari</option>
+              <option value="365">1 tahun</option>
+            </select>
+            <button class="button button-primary" type="submit">Buat key</button>
+          </form>
+          <div id="new-key" class="new-key" hidden>
+            <div class="new-key-warning"><strong>Simpan sekarang.</strong> Key rahasia ini tidak akan ditampilkan lagi.</div>
+            <div class="secret-field"><code id="new-key-value"></code><button id="copy-key" class="button button-small" type="button">Salin</button></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel keys-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">KREDENSIAL</p>
+            <h2>API keys Anda</h2>
+          </div>
+          <button id="refresh-button" class="button button-quiet" type="button">Muat ulang</button>
+        </div>
+        <div id="key-list" class="key-list"></div>
+      </section>
+
+      <section class="panel integration-panel">
+        <div>
+          <p class="eyebrow">CONTOH PENGGUNAAN</p>
+          <h2>Kirim key dari bot Anda</h2>
+          <p>Gunakan header <code>x-api-key</code>. Jangan tempelkan key di source code publik atau kirim ke grup.</p>
+        </div>
+        <pre><code>const response = await fetch(`${API_BASE}/info/weather?city=Jakarta`, {
+  headers: { "x-api-key": process.env.WOLF_API_KEY }
+});</code></pre>
+        <p class="fine-print">Endpoint tetap publik secara default. Deployment dapat mengaktifkan <code>REQUIRE_API_KEY=true</code> untuk mewajibkan key pada route fitur.</p>
+      </section>
+
+      <section class="panel keys-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">KEAMANAN AKUN</p>
+            <h2>Ganti password</h2>
+          </div>
+        </div>
+        <form id="password-form" class="key-form">
+          <label for="current-password">Password saat ini</label>
+          <input id="current-password" name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required />
+          <label for="new-password">Password baru</label>
+          <input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required />
+          <p class="field-hint">Minimal 12 karakter. Perubahan akan mengeluarkan sesi lain.</p>
+          <button class="button button-primary" type="submit">Simpan password baru</button>
+        </form>
+      </section>
+    </section>
+
+    <footer>
+      <span>Wolf API Developer Console</span>
+      <a href="/api/openapi.json">Dokumentasi OpenAPI 3.1</a>
+    </footer>
+  </main>
+</body>
+</html>
